@@ -63,7 +63,7 @@
             set -eu
             apt-get update
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-              build-essential ca-certificates clang curl llvm lld nsis cabextract pkg-config zip unzip
+              build-essential ca-certificates clang curl llvm lld nsis p7zip-full pkg-config zip unzip
             # Debian 3.08 omits this include required by the Tauri 2.13 installer template.
             NSIS_URL="https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip"
             if ! curl --proto '=https' --tlsv1.2 -fsSL --retry 3 "$NSIS_URL" -o /tmp/nsis-3.13.zip; then
@@ -132,10 +132,13 @@
             sha256sum webview2-runtime.cab | tee webview2-runtime.cab.sha256
             rm -rf portable-runtime portable-package
             mkdir -p portable-runtime portable-package/WaveDrom-GUI
-            cabextract -q -d portable-runtime webview2-runtime.cab
-            test -s portable-runtime/msedgewebview2.exe
+            # WebView2 CABs contain a signed tail that makes cabextract 1.9 fail.
+            7z x -y -oportable-runtime webview2-runtime.cab
+            RUNTIME_DIR=$(find portable-runtime -type f -name msedgewebview2.exe -printf '%h\n' -quit)
+            test -n "$RUNTIME_DIR"
+            test -s "$RUNTIME_DIR/msedgewebview2.exe"
             cp "$WINDOWS_EXE" "portable-package/WaveDrom-GUI/WaveDrom GUI.exe"
-            cp -R portable-runtime portable-package/WaveDrom-GUI/WebView2Runtime
+            cp -R "$RUNTIME_DIR" portable-package/WaveDrom-GUI/WebView2Runtime
             cat > portable-package/WaveDrom-GUI/使用说明.txt <<'TEXT'
             WaveDrom GUI Windows x64 绿色便携包
 
