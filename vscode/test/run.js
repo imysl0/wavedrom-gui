@@ -1839,6 +1839,101 @@ ok((trapMd.match(FENCE_RE) || []).length === 1, '锚定后仅匹配真实围栏'
   ok(JSON.stringify(zhHansNls) === JSON.stringify(nlsZh), 'package.nls.zh-hans.json 与 zh-cn 内容一致');
   ok(JSON.stringify(zhHansBundle) === JSON.stringify(l10nZh), 'l10n/bundle.l10n.zh-hans.json 与 zh-cn 内容一致');
 
+  /* ---- 13. 桌面端原格式保存：元数据替换 + JSON/SVG/PNG 保存路径与另存为默认格式 ---- */
+  const desktopMetaStart = editorSrcFull.indexOf('const PNG_SIG =');
+  const desktopMetaEnd = editorSrcFull.indexOf('/* 文件导入：', desktopMetaStart);
+  const pngMetaStart = editorSrcFull.indexOf('async function pngWithMeta');
+  const pngMetaEnd = editorSrcFull.indexOf('\nfunction download(', pngMetaStart);
+  const desktopMeta = {
+    i18n: s => s, TextEncoder, TextDecoder, Uint8Array, DataView, btoa, atob,
+    Blob, Response, DecompressionStream, console,
+  };
+  vm.createContext(desktopMeta);
+  vm.runInContext(editorSrcFull.slice(desktopMetaStart, desktopMetaEnd) + '\n' + editorSrcFull.slice(pngMetaStart, pngMetaEnd), desktopMeta);
+  const svgSaved = desktopMeta.svgWithMeta('<svg xmlns="http://www.w3.org/2000/svg"><g id="waves_0"/></svg>', json1, 'wavedrom');
+  const svgResaved = desktopMeta.svgWithMeta(svgSaved, json2, 'editor');
+  ok(desktopMeta.svgExtractWaveJSON(svgResaved) === json2 && (svgResaved.match(/data-wavedrom/g) || []).length === 1, '桌面 SVG：重复保存只保留一份最新 WaveJSON');
+  ok(desktopMeta.svgDetectExportKind(svgResaved) === 'editor', '桌面 SVG：保存后仍能识别编辑区渲染来源');
+  let pngSaved = Uint8Array.from(desktopMeta.pngInsertITXt(Uint8Array.from(skeleton), desktopMeta.WD_PNG_KEYWORD, json1));
+  pngSaved = desktopMeta.pngInsertITXt(pngSaved, desktopMeta.WD_EXPORT_KEYWORD, 'export=editor');
+  pngSaved = desktopMeta.pngInsertITXt(pngSaved, desktopMeta.WD_PNG_KEYWORD, 'stale');
+  const pngResavedBlob = await desktopMeta.pngWithMeta(new Blob([pngSaved]), json2, 'editor');
+  const pngResaved = new Uint8Array(await pngResavedBlob.arrayBuffer());
+  const pngChunkCount = keyword => {
+    let count = 0, off = 8;
+    while (off + 8 <= pngResaved.length) {
+      const len = new DataView(pngResaved.buffer).getUint32(off);
+      const type = String.fromCharCode(...pngResaved.subarray(off + 4, off + 8));
+      if (type === 'IEND') break;
+      if (type === 'iTXt' && new TextDecoder('latin1').decode(pngResaved.subarray(off + 8, off + 8 + keyword.length)) === keyword) count++;
+      off += 12 + len;
+    }
+    return count;
+  };
+  ok(desktopMeta.pngExtractWaveJSON(pngResaved) === json2 && pngChunkCount('WaveJSON') === 1, '桌面 PNG：重复保存移除旧块并只保留一份最新 WaveJSON');
+  ok(desktopMeta.pngDetectExportKind(pngResaved) === 'editor' && pngChunkCount('WaveDromGui') === 1, '桌面 PNG：来源标记唯一且可回读');
+
+  const desktopStateStart = editorSrcFull.indexOf('let desktopFilePath =');
+  const desktopStateEnd = editorSrcFull.indexOf('/* 应用语言：', desktopStateStart);
+  const desktopFnStart = editorSrcFull.indexOf('/* ---------- Windows 原生文件打开 / 保存 ---------- */');
+  const desktopFnEnd = editorSrcFull.indexOf('/* ---------- WaveJSON 元数据', desktopFnStart);
+  const desktopCalls = [], desktopBlobs = [];
+  let desktopSelection = null, desktopImported = null;
+  const desktopSandbox = {
+    IS_DESKTOP: true, console, Promise, Blob, TextEncoder, Uint8Array, btoa, atob,
+    window: {
+      confirm: () => true,
+      __TAURI__: { core: { invoke: async (cmd, args) => {
+        desktopCalls.push({ cmd, args });
+        if (cmd === 'choose_save_document') return desktopSelection;
+        if (cmd === 'save_document') return { path: args.currentPath, name: args.defaultName };
+        if (cmd === 'open_document') return { path: 'D:/tmp/opened.png', name: 'opened.png', dataBase64: btoa('{}') };
+        return null;
+      } } },
+    },
+    document: { title: '' }, effLang: () => 'zh', i18n: s => s, toast: () => {},
+    $: selector => selector === '#codeArea' ? { value: '{}', blur() {} } : { className: '', textContent: '' },
+    fmtJSON: () => '{}', buildJSON: () => ({}), codeCompact: false,
+    exportBaseName: () => 'newdoc', importSourceName: null,
+    desktopDocumentBlobMock: async (format, kind) => { desktopBlobs.push({ format, kind }); return new Blob([format]); },
+    File: class { constructor(parts, name) { this.parts = parts; this.name = name; } },
+    importFile: async () => desktopImported,
+  };
+  vm.createContext(desktopSandbox);
+  vm.runInContext(editorSrcFull.slice(desktopStateStart, desktopStateEnd) + '\n' + editorSrcFull.slice(desktopFnStart, desktopFnEnd), desktopSandbox);
+  vm.runInContext('desktopDocumentBlob = desktopDocumentBlobMock;', desktopSandbox);
+  for (const [format, kind] of [['json', 'wavedrom'], ['svg', 'editor'], ['png', 'editor']]) {
+    desktopCalls.length = 0; desktopBlobs.length = 0;
+    desktopSandbox.setDesktopDocument('D:/tmp/chart.' + format, 'chart.' + format, true, { format, kind });
+    const saved = await desktopSandbox.desktopSaveFile(false);
+    const write = desktopCalls.find(call => call.cmd === 'save_document');
+    ok(saved && write && write.args.currentPath === 'D:/tmp/chart.' + format
+      && write.args.defaultName === 'chart.' + format && write.args.saveAs === false
+      && desktopBlobs.length === 1 && desktopBlobs[0].format === format && desktopBlobs[0].kind === kind
+      && !desktopCalls.some(call => call.cmd === 'choose_save_document'), '桌面保存：' + format.toUpperCase() + ' 写回原路径、保持格式与渲染来源');
+  }
+  desktopCalls.length = 0; desktopBlobs.length = 0;
+  desktopSandbox.setDesktopDocument('D:/tmp/chart.svg', 'chart.svg', false, { format: 'svg', kind: 'editor' });
+  desktopSelection = { path: 'D:/tmp/copy.json', name: 'copy.json' };
+  await desktopSandbox.desktopSaveFile(true);
+  const chooseCall = desktopCalls.find(call => call.cmd === 'choose_save_document');
+  const asWrite = desktopCalls.find(call => call.cmd === 'save_document');
+  ok(chooseCall && chooseCall.args.defaultName === 'chart.svg' && asWrite
+    && asWrite.args.currentPath === 'D:/tmp/copy.json' && asWrite.args.defaultName === 'copy.json'
+    && desktopBlobs[0].format === 'json', '桌面另存为：默认沿用 SVG 文件名，切换 JSON 时生成 JSON 内容');
+  desktopCalls.length = 0; desktopBlobs.length = 0;
+  desktopSandbox.setDesktopDocument('D:/tmp/chart.png', 'chart.png', false, { format: 'png', kind: 'editor' });
+  desktopSelection = { path: 'D:/tmp/copy.png', name: 'copy.png' };
+  await desktopSandbox.desktopSaveFile(true);
+  ok(desktopCalls.find(call => call.cmd === 'choose_save_document')?.args.defaultName === 'chart.png'
+    && desktopBlobs[0].format === 'png', '桌面另存为：PNG 默认保持 PNG 格式');
+  desktopCalls.length = 0;
+  desktopImported = { format: 'png', kind: 'editor' };
+  await desktopSandbox.desktopOpenFile();
+  ok(vm.runInContext('desktopFilePath', desktopSandbox) === 'D:/tmp/opened.png'
+    && vm.runInContext('desktopFileFormat', desktopSandbox) === 'png'
+    && vm.runInContext('desktopFileKind', desktopSandbox) === 'editor', '桌面打开：PNG 保留原路径、格式与渲染来源，随后可直接保存');
+
   console.log('\n全部 ' + passed + ' 项断言通过');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

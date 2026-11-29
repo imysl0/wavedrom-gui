@@ -1,0 +1,16 @@
+{
+  "name": "wavedrom-gui-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Build the WaveDrom GUI Windows desktop client with Tauri",
+  "scripts": {
+    "desktop:prepare": "node scripts/prepare-desktop.mjs",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build",
+    "desktop:check": "tauri build --debug --no-bundle",
+    "desktop:test": "cargo test --manifest-path src-tauri/Cargo.toml"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
+}

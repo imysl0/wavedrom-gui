@@ -1,4 +1,9 @@
 reasonix.toml
 .zcode/
+node_modules/
+# Tauri 桌面构建产物；前端由 scripts/prepare-desktop.mjs 从 ../index.html 复制
+src-tauri/target/
+src-tauri/frontend/index.html
+src-tauri/gen/
 # kodbox 插件随包构建产物（node kodbox/scripts/build.js 从 ../index.html 生成）
 kodbox/static/app/editor.html

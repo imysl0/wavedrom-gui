@@ -1,0 +1,22 @@
+[package]
+name = "wavedrom-gui-desktop"
+version = "0.1.0"
+description = "WaveDrom GUI desktop client"
+edition = "2021"
+rust-version = "1.92"
+
+[dependencies]
+tauri = { version = "=2.12.5", features = [] }
+tauri-plugin-dialog = "=2.8.4"
+serde = { version = "1", features = ["derive"] }
+base64 = "0.22"
+
+[build-dependencies]
+tauri-build = { version = "=2.7.6", features = [] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
