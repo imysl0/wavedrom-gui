@@ -18,6 +18,21 @@
         key: wavedrom-gui-production-deploy
         wait: true
         cancel-in-wait: true
+      # 镜像缓存工具链与 MSVC CRT；数据卷复用 Cargo 和 target，避免每次全量编译。
+      docker:
+        build:
+          dockerfile: .ci/windows-build.Dockerfile
+          by:
+            - .ci/windows-build.Dockerfile
+          versionBy:
+            - .ci/windows-build.Dockerfile
+          sync: true
+        volumes:
+          - windows-x64:/usr/local/cargo/registry:copy-on-write
+          - windows-x64:/usr/local/cargo/git:copy-on-write
+          - windows-x64:/root/.cache/tauri:copy-on-write
+          - windows-x64:/root/.npm:copy-on-write
+          - windows-x64:./src-tauri/target:copy-on-write
       stages:
         - name: 写入版本号
           image: node:20
@@ -56,68 +71,84 @@
           exports:
             version: TAURI_VERSION
 
-        - name: 构建 Windows x64 安装包与便携包
-          image: node:20-bookworm
-          timeout: 4h
-          script: |
-            set -eu
-            apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-              build-essential ca-certificates clang curl llvm lld nsis pkg-config zip unzip
-            # Debian 3.08 omits this include required by the Tauri 2.13 installer template.
-            NSIS_URL="https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip"
-            if ! curl --proto '=https' --tlsv1.2 -fsSL --retry 3 "$NSIS_URL" -o /tmp/nsis-3.13.zip; then
-              echo "官方地址下载失败，改用 gh-proxy.com 镜像"
-              curl --proto '=https' --tlsv1.2 -fsSL --retry 3 "https://gh-proxy.com/$NSIS_URL" -o /tmp/nsis-3.13.zip
-            fi
-            echo "ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8  /tmp/nsis-3.13.zip" | sha256sum -c -
-            unzip -p /tmp/nsis-3.13.zip nsis-3.13/Include/Win/RestartManager.nsh \
-              > /usr/share/nsis/Include/Win/RestartManager.nsh
-            test -s /usr/share/nsis/Include/Win/RestartManager.nsh
-            rm /tmp/nsis-3.13.zip
-            curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o /tmp/rustup-init.sh
-            sh /tmp/rustup-init.sh -y --profile minimal --default-toolchain 1.96.0 --no-modify-path
-            export PATH="$HOME/.cargo/bin:$PATH"
-            rustup target add x86_64-pc-windows-msvc
-            cargo install --locked --version 0.24.2 cargo-xwin
-            npm ci
-            test -n "$TAURI_VERSION"
+        # 三个产物任务读取同一份已写版本号的源码，各自写不同目录，可以并行。
+        - name: 构建发布产物
+          jobs:
+            windows:
+              timeout: 4h
+              script: |
+                set -eu
+                npm ci
+                test -n "$TAURI_VERSION"
 
-            npx tauri build \
-              --runner cargo-xwin \
-              --target x86_64-pc-windows-msvc \
-              --bundles nsis \
-              --config "{\"version\":\"$TAURI_VERSION\"}" \
-              --no-sign
+                npx tauri build \
+                  --runner cargo-xwin \
+                  --target x86_64-pc-windows-msvc \
+                  --bundles nsis \
+                  --config "{\"version\":\"$TAURI_VERSION\"}" \
+                  --no-sign
 
-            WINDOWS_EXE="src-tauri/target/x86_64-pc-windows-msvc/release/wavedrom-gui-desktop.exe"
-            test -s "$WINDOWS_EXE"
-            SETUP_FILE=$(find src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis \
-              -maxdepth 1 -type f -name '*-setup.exe' -print -quit)
-            test -n "$SETUP_FILE"
-            test -s "$SETUP_FILE"
-            SETUP_OUTPUT="WaveDrom-Gui-${CNB_BRANCH}-x64-setup.exe"
-            cp "$SETUP_FILE" "$SETUP_OUTPUT"
+                WINDOWS_EXE="src-tauri/target/x86_64-pc-windows-msvc/release/wavedrom-gui-desktop.exe"
+                test -s "$WINDOWS_EXE"
+                SETUP_FILE=$(find src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis \
+                  -maxdepth 1 -type f -name '*-setup.exe' -print -quit)
+                test -n "$SETUP_FILE"
+                test -s "$SETUP_FILE"
+                SETUP_OUTPUT="WaveDrom-Gui-${CNB_BRANCH}-x64-setup.exe"
+                cp "$SETUP_FILE" "$SETUP_OUTPUT"
 
-            rm -rf portable-package
-            mkdir -p portable-package/WaveDrom-GUI
-            cp "$WINDOWS_EXE" "portable-package/WaveDrom-GUI/WaveDrom GUI.exe"
-            touch portable-package/WaveDrom-GUI/portable.flag
-            cat > portable-package/WaveDrom-GUI/使用说明.txt <<'TEXT'
-            WaveDrom GUI Windows x64 精简便携包
+                rm -rf portable-package
+                mkdir -p portable-package/WaveDrom-GUI
+                cp "$WINDOWS_EXE" "portable-package/WaveDrom-GUI/WaveDrom GUI.exe"
+                touch portable-package/WaveDrom-GUI/portable.flag
+                cat > portable-package/WaveDrom-GUI/使用说明.txt <<'TEXT'
+                WaveDrom GUI Windows x64 精简便携包
 
-            直接运行 WaveDrom GUI.exe，无需安装本程序。
-            运行需要 Microsoft Edge WebView2 Runtime。Windows 11 已自带；Windows 10 若未安装，请先从微软官网安装 WebView2 Runtime。
-            设置和浏览器数据保存在同目录 app-data；删除该目录会重置设置。
-            请将整个文件夹放在可写入的本地磁盘目录。
-            TEXT
-            PORTABLE_OUTPUT="WaveDrom-Gui-${CNB_BRANCH}-x64-portable.zip"
-            (cd portable-package && zip -q -6 -r "../$PORTABLE_OUTPUT" WaveDrom-GUI)
-            unzip -t "$PORTABLE_OUTPUT" >/dev/null
-            sha256sum "$SETUP_OUTPUT" "$PORTABLE_OUTPUT" > "WaveDrom-Gui-${CNB_BRANCH}-x64-sha256.txt"
-            ls -lh "$SETUP_OUTPUT" "$PORTABLE_OUTPUT" WaveDrom-Gui-*-x64-sha256.txt
-            rm -rf portable-package
+                直接运行 WaveDrom GUI.exe，无需安装本程序。
+                运行需要 Microsoft Edge WebView2 Runtime。Windows 11 已自带；Windows 10 若未安装，请先从微软官网安装 WebView2 Runtime。
+                设置和浏览器数据保存在同目录 app-data；删除该目录会重置设置。
+                请将整个文件夹放在可写入的本地磁盘目录。
+                TEXT
+                PORTABLE_OUTPUT="WaveDrom-Gui-${CNB_BRANCH}-x64-portable.zip"
+                (cd portable-package && zip -q -6 -r "../$PORTABLE_OUTPUT" WaveDrom-GUI)
+                unzip -t "$PORTABLE_OUTPUT" >/dev/null
+                sha256sum "$SETUP_OUTPUT" "$PORTABLE_OUTPUT" > "WaveDrom-Gui-${CNB_BRANCH}-x64-sha256.txt"
+                ls -lh "$SETUP_OUTPUT" "$PORTABLE_OUTPUT" WaveDrom-Gui-*-x64-sha256.txt
+                rm -rf portable-package
 
+            vscode:
+              image: node:20
+              script: |
+                set -eu
+                # 必须排在「准备 Release 附件」之前：那一步会把 index.html 改名成
+                # wavedrom-gui.html，而 scripts/build.js 要从 ../index.html 拷编辑器界面进
+                # media/editor.html——改名之后再打包会 ENOENT（v260911.0 就是这么挂的）
+                test -f index.html
+                cd vscode
+                # 干净检出（无 node_modules）即可打包：vsce 会执行 package.json 的
+                # vscode:prepublish（即 scripts/build.js），而它零依赖
+                npx --yes @vscode/vsce@3 package --out wavedrom-gui-vscode.vsix \
+                  --baseContentUrl https://cnb.cool/linshi-2026/wavedrom-gui/-/blob/main/vscode \
+                  --baseImagesUrl https://cnb.cool/linshi-2026/wavedrom-gui/-/raw/main/vscode
+                test -s wavedrom-gui-vscode.vsix
+                ls -l wavedrom-gui-vscode.vsix
+
+            kodbox:
+              image: node:20
+              script: |
+                set -eu
+                # 同样必须排在「准备 Release 附件」之前：kodbox/scripts/build.js 要从仓库根的
+                # index.html 生成插件里的 static/app/editor.html，改名之后会 ENOENT。
+                # zip 由 build.js 用 Node 自带 zlib 手写产出——node:20 镜像不保证有 zip/python3，
+                # 这样两端流水线可以跑完全同一条命令。
+                # WDGUI_VERSION：插件版本跟着本次 tag 走。检出是浅克隆、refs/tags 可能不可用，
+                # git describe 会静默失败并沿用 package.json 旧值，所以这里把权威值显式给进去。
+                test -f index.html
+                WDGUI_VERSION="$CNB_BRANCH" node kodbox/scripts/build.js --zip wavedrom-kodbox-plugin.zip
+                test -s wavedrom-kodbox-plugin.zip
+                ls -l wavedrom-kodbox-plugin.zip
+
+        # 保留「构建成功后才部署」的原顺序，避免 Windows 打包失败却更新线上站点。
         - <<: *publish-eo
 
         # 自动生成变动说明：汇总「上一个 Tag → 本次 Tag」之间的提交，写入 LATEST_CHANGELOG.md。
@@ -169,38 +200,6 @@
             # 与 description 互斥：描述内容较多时用文件，避免超出长度限制
             descriptionFromFile: RELEASE_NOTES.md
             latest: true
-
-        - name: 打包 VS Code 扩展
-          image: node:20
-          script: |
-            set -eu
-            # 必须排在「准备 Release 附件」之前：那一步会把 index.html 改名成
-            # wavedrom-gui.html，而 scripts/build.js 要从 ../index.html 拷编辑器界面进
-            # media/editor.html——改名之后再打包会 ENOENT（v260911.0 就是这么挂的）
-            test -f index.html
-            cd vscode
-            # 干净检出（无 node_modules）即可打包：vsce 会执行 package.json 的
-            # vscode:prepublish（即 scripts/build.js），而它零依赖
-            npx --yes @vscode/vsce@3 package --out wavedrom-gui-vscode.vsix \
-              --baseContentUrl https://cnb.cool/linshi-2026/wavedrom-gui/-/blob/main/vscode \
-              --baseImagesUrl https://cnb.cool/linshi-2026/wavedrom-gui/-/raw/main/vscode
-            test -s wavedrom-gui-vscode.vsix
-            ls -l wavedrom-gui-vscode.vsix
-
-        - name: 打包 kodbox 插件
-          image: node:20
-          script: |
-            set -eu
-            # 同样必须排在「准备 Release 附件」之前：kodbox/scripts/build.js 要从仓库根的
-            # index.html 生成插件里的 static/app/editor.html，改名之后会 ENOENT。
-            # zip 由 build.js 用 Node 自带 zlib 手写产出——node:20 镜像不保证有 zip/python3，
-            # 这样两端流水线可以跑完全同一条命令。
-            # WDGUI_VERSION：插件版本跟着本次 tag 走。检出是浅克隆、refs/tags 可能不可用，
-            # git describe 会静默失败并沿用 package.json 旧值，所以这里把权威值显式给进去。
-            test -f index.html
-            WDGUI_VERSION="$CNB_BRANCH" node kodbox/scripts/build.js --zip wavedrom-kodbox-plugin.zip
-            test -s wavedrom-kodbox-plugin.zip
-            ls -l wavedrom-kodbox-plugin.zip
 
         - name: 准备 Release 附件
           image: node:20
