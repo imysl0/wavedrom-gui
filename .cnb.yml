@@ -27,9 +27,13 @@
             const fs = require('fs');
 
             const tag = process.env.CNB_BRANCH;
-            if (!/^v[0-9][0-9A-Za-z]*(?:[._-][0-9A-Za-z]+)*$/.test(tag || '')) {
-              throw new Error(`Tag 格式无效：${tag || '(空)'}`);
+            const match = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?$/.exec(tag || '');
+            if (!match) {
+              throw new Error(`Tag 格式无效，应为 v主版本.次版本[.修订版本]：${tag || '(空)'}`);
             }
+            const [, major, minor, patch = '0'] = match;
+            const version = `${major}.${minor}.${patch}`;
+            console.log(`##[set-output version=${version}]`);
 
             const file = 'index.html';
             const marker = '<meta name="app-version" content="dev">';
@@ -49,6 +53,95 @@
             }
             console.log(`已将应用版本号写入为 ${tag}`);
             NODE
+          exports:
+            version: TAURI_VERSION
+
+        - name: 构建 Windows x64 安装包与便携包
+          image: node:20-bookworm
+          timeout: 4h
+          script: |
+            set -eu
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+              build-essential ca-certificates clang curl llvm lld nsis cabextract pkg-config zip unzip
+            curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o /tmp/rustup-init.sh
+            sh /tmp/rustup-init.sh -y --profile minimal --default-toolchain 1.96.0 --no-modify-path
+            export PATH="$HOME/.cargo/bin:$PATH"
+            rustup target add x86_64-pc-windows-msvc
+            cargo install --locked --version 0.24.2 cargo-xwin
+            npm ci
+            test -n "$TAURI_VERSION"
+
+            npx tauri build \
+              --runner cargo-xwin \
+              --target x86_64-pc-windows-msvc \
+              --bundles nsis \
+              --config "{\"version\":\"$TAURI_VERSION\"}" \
+              --no-sign
+
+            WINDOWS_EXE="src-tauri/target/x86_64-pc-windows-msvc/release/wavedrom-gui-desktop.exe"
+            test -s "$WINDOWS_EXE"
+            SETUP_FILE=$(find src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis \
+              -maxdepth 1 -type f -name '*-setup.exe' -print -quit)
+            test -n "$SETUP_FILE"
+            test -s "$SETUP_FILE"
+            SETUP_OUTPUT="WaveDrom-Gui-${CNB_BRANCH}-x64-setup.exe"
+            cp "$SETUP_FILE" "$SETUP_OUTPUT"
+
+            curl --proto '=https' --tlsv1.2 -fsSL --retry 3 \
+              https://developer.microsoft.com/en-us/microsoft-edge/webview2/ \
+              -o webview2-download.html
+            node <<'NODE'
+            const fs = require('fs');
+            const html = fs.readFileSync('webview2-download.html', 'utf8').replace(/\\u002F/gi, '/');
+            const pattern = /https:\/\/[^"'<>\\\s]+\/Microsoft\.WebView2\.FixedVersionRuntime\.(\d+\.\d+\.\d+\.\d+)\.x64\.cab/g;
+            const builds = [...html.matchAll(pattern)].map(match => ({
+              version: match[1],
+              url: match[0],
+            }));
+            builds.sort((a, b) => {
+              const left = a.version.split('.').map(Number);
+              const right = b.version.split('.').map(Number);
+              for (let index = 0; index < left.length; index += 1) {
+                if (left[index] !== right[index]) return right[index] - left[index];
+              }
+              return 0;
+            });
+            if (!builds.length) throw new Error('未从微软官方页面找到 x64 Fixed Runtime');
+            fs.writeFileSync('webview2-runtime-url.txt', builds[0].url);
+            console.log(`便携包使用 WebView2 Fixed Runtime ${builds[0].version}`);
+            NODE
+            WEBVIEW2_RUNTIME_URL=$(cat webview2-runtime-url.txt)
+            case "$WEBVIEW2_RUNTIME_URL" in
+              https://*.delivery.mp.microsoft.com/*) ;;
+              *) echo "WebView2 下载地址不在微软官方 CDN：$WEBVIEW2_RUNTIME_URL" >&2; exit 1 ;;
+            esac
+            curl --proto '=https' --tlsv1.2 -fsSL --retry 3 \
+              "$WEBVIEW2_RUNTIME_URL" -o webview2-runtime.cab
+            sha256sum webview2-runtime.cab | tee webview2-runtime.cab.sha256
+            rm -rf portable-runtime portable-package
+            mkdir -p portable-runtime portable-package/WaveDrom-GUI
+            cabextract -q -d portable-runtime webview2-runtime.cab
+            test -s portable-runtime/msedgewebview2.exe
+            cp "$WINDOWS_EXE" "portable-package/WaveDrom-GUI/WaveDrom GUI.exe"
+            cp -R portable-runtime portable-package/WaveDrom-GUI/WebView2Runtime
+            cat > portable-package/WaveDrom-GUI/使用说明.txt <<'TEXT'
+            WaveDrom GUI Windows x64 绿色便携包
+
+            直接运行 WaveDrom GUI.exe，无需安装本程序。
+            已内置 WebView2 Fixed Runtime，无需系统预装 WebView2，也无需联网下载运行库。
+            设置和浏览器数据保存在同目录 app-data；删除该目录会重置设置。
+            请将整个文件夹放在本地磁盘，不要从网络共享或 UNC 路径运行。
+            Fixed Runtime 不自动更新，请通过升级整个便携包获取安全更新。
+            TEXT
+            PORTABLE_OUTPUT="WaveDrom-Gui-${CNB_BRANCH}-x64-portable.zip"
+            (cd portable-package && zip -q -6 -r "../$PORTABLE_OUTPUT" WaveDrom-GUI)
+            unzip -t "$PORTABLE_OUTPUT" >/dev/null
+            sha256sum "$SETUP_OUTPUT" "$PORTABLE_OUTPUT" > "WaveDrom-Gui-${CNB_BRANCH}-x64-sha256.txt"
+            ls -lh "$SETUP_OUTPUT" "$PORTABLE_OUTPUT" WaveDrom-Gui-*-x64-sha256.txt
+            rm -rf portable-runtime portable-package \
+              webview2-download.html webview2-runtime-url.txt \
+              webview2-runtime.cab webview2-runtime.cab.sha256
 
         - <<: *publish-eo
 
@@ -80,7 +173,7 @@
             {
               echo "WaveDrom-Gui $CNB_BRANCH"
               echo
-              echo "Web 可视化编辑器、wavedrom-render Skill、VS Code 扩展（.vsix）与 kodbox 插件（.zip）的版本发布。"
+              echo "Web 可视化编辑器、Tauri Windows 桌面客户端（安装包与绿色便携包）、wavedrom-render Skill、VS Code 扩展（.vsix）与 kodbox 插件（.zip）的版本发布。"
               echo
               if [ -s LATEST_CHANGELOG.md ]; then
                 cat LATEST_CHANGELOG.md
@@ -151,6 +244,9 @@
               - "./wavedrom-gui.html"
               - "./vscode/wavedrom-gui-vscode.vsix"
               - "./wavedrom-kodbox-plugin.zip"
+              - "./WaveDrom-Gui-${CNB_BRANCH}-x64-setup.exe"
+              - "./WaveDrom-Gui-${CNB_BRANCH}-x64-portable.zip"
+              - "./WaveDrom-Gui-${CNB_BRANCH}-x64-sha256.txt"
 
         # 把远端分支实体化成真正的本地分支，供下一步 git-sync 推送
         - name: 准备待同步的分支
