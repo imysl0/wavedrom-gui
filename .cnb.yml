@@ -64,6 +64,17 @@
             apt-get update
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
               build-essential ca-certificates clang curl llvm lld nsis cabextract pkg-config zip unzip
+            # Debian 3.08 omits this include required by the Tauri 2.13 installer template.
+            NSIS_URL="https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip"
+            if ! curl --proto '=https' --tlsv1.2 -fsSL --retry 3 "$NSIS_URL" -o /tmp/nsis-3.13.zip; then
+              echo "官方地址下载失败，改用 gh-proxy.com 镜像"
+              curl --proto '=https' --tlsv1.2 -fsSL --retry 3 "https://gh-proxy.com/$NSIS_URL" -o /tmp/nsis-3.13.zip
+            fi
+            echo "ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8  /tmp/nsis-3.13.zip" | sha256sum -c -
+            unzip -p /tmp/nsis-3.13.zip nsis-3.13/Include/Win/RestartManager.nsh \
+              > /usr/share/nsis/Include/Win/RestartManager.nsh
+            test -s /usr/share/nsis/Include/Win/RestartManager.nsh
+            rm /tmp/nsis-3.13.zip
             curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o /tmp/rustup-init.sh
             sh /tmp/rustup-init.sh -y --profile minimal --default-toolchain 1.96.0 --no-modify-path
             export PATH="$HOME/.cargo/bin:$PATH"
