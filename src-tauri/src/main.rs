@@ -11,11 +11,7 @@ struct DesktopCloseState(AtomicBool);
 
 #[cfg(windows)]
 fn prepare_portable_environment() {
-    use std::{
-        env, fs,
-        os::windows::process::CommandExt,
-        process::{Command, Stdio},
-    };
+    use std::{env, fs};
 
     let Ok(executable) = env::current_exe() else {
         return;
@@ -23,37 +19,18 @@ fn prepare_portable_environment() {
     let Some(directory) = executable.parent() else {
         return;
     };
-    let runtime = directory.join("WebView2Runtime");
-    if !runtime.join("msedgewebview2.exe").is_file() {
+    if !directory.join("portable.flag").is_file() {
         return;
     }
-    if runtime.to_string_lossy().starts_with(r"\\") {
-        eprintln!("portable WebView2 runtime does not support network paths");
-        return;
-    }
-
-    env::set_var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", &runtime);
-    env::set_var(
-        "WEBVIEW2_USER_DATA_FOLDER",
-        directory.join("app-data/WebView2"),
-    );
 
     let app_data = directory.join("app-data");
     if fs::create_dir_all(&app_data).is_ok() {
         env::set_var("APPDATA", &app_data);
         env::set_var("LOCALAPPDATA", &app_data);
-    }
-
-    // Fixed Runtime v120+ requires these ACLs for the app-container renderer on Windows 10.
-    for sid in ["*S-1-15-2-2", "*S-1-15-2-1"] {
-        let _ = Command::new("icacls")
-            .arg(&runtime)
-            .arg("/grant")
-            .arg(format!("{sid}:(OI)(CI)(RX)"))
-            .creation_flags(0x0800_0000)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+        env::set_var(
+            "WEBVIEW2_USER_DATA_FOLDER",
+            directory.join("app-data/WebView2"),
+        );
     }
 }
 

@@ -63,7 +63,7 @@
             set -eu
             apt-get update
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-              build-essential ca-certificates clang curl llvm lld nsis p7zip-full pkg-config zip unzip
+              build-essential ca-certificates clang curl llvm lld nsis pkg-config zip unzip
             # Debian 3.08 omits this include required by the Tauri 2.13 installer template.
             NSIS_URL="https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip"
             if ! curl --proto '=https' --tlsv1.2 -fsSL --retry 3 "$NSIS_URL" -o /tmp/nsis-3.13.zip; then
@@ -99,63 +99,24 @@
             SETUP_OUTPUT="WaveDrom-Gui-${CNB_BRANCH}-x64-setup.exe"
             cp "$SETUP_FILE" "$SETUP_OUTPUT"
 
-            curl --proto '=https' --tlsv1.2 -fsSL --retry 3 \
-              https://developer.microsoft.com/en-us/microsoft-edge/webview2/ \
-              -o webview2-download.html
-            node <<'NODE'
-            const fs = require('fs');
-            const html = fs.readFileSync('webview2-download.html', 'utf8').replace(/\\u002F/gi, '/');
-            const pattern = /https:\/\/[^"'<>\\\s]+\/Microsoft\.WebView2\.FixedVersionRuntime\.(\d+\.\d+\.\d+\.\d+)\.x64\.cab/g;
-            const builds = [...html.matchAll(pattern)].map(match => ({
-              version: match[1],
-              url: match[0],
-            }));
-            builds.sort((a, b) => {
-              const left = a.version.split('.').map(Number);
-              const right = b.version.split('.').map(Number);
-              for (let index = 0; index < left.length; index += 1) {
-                if (left[index] !== right[index]) return right[index] - left[index];
-              }
-              return 0;
-            });
-            if (!builds.length) throw new Error('未从微软官方页面找到 x64 Fixed Runtime');
-            fs.writeFileSync('webview2-runtime-url.txt', builds[0].url);
-            console.log(`便携包使用 WebView2 Fixed Runtime ${builds[0].version}`);
-            NODE
-            WEBVIEW2_RUNTIME_URL=$(cat webview2-runtime-url.txt)
-            case "$WEBVIEW2_RUNTIME_URL" in
-              https://*.delivery.mp.microsoft.com/*) ;;
-              *) echo "WebView2 下载地址不在微软官方 CDN：$WEBVIEW2_RUNTIME_URL" >&2; exit 1 ;;
-            esac
-            curl --proto '=https' --tlsv1.2 -fsSL --retry 3 \
-              "$WEBVIEW2_RUNTIME_URL" -o webview2-runtime.cab
-            sha256sum webview2-runtime.cab | tee webview2-runtime.cab.sha256
-            rm -rf portable-runtime portable-package
-            mkdir -p portable-runtime portable-package/WaveDrom-GUI
-            # WebView2 CABs contain a signed tail that makes cabextract 1.9 fail.
-            7z x -y -oportable-runtime webview2-runtime.cab
-            RUNTIME_DIR=$(find portable-runtime -type f -name msedgewebview2.exe -printf '%h\n' -quit)
-            test -n "$RUNTIME_DIR"
-            test -s "$RUNTIME_DIR/msedgewebview2.exe"
+            rm -rf portable-package
+            mkdir -p portable-package/WaveDrom-GUI
             cp "$WINDOWS_EXE" "portable-package/WaveDrom-GUI/WaveDrom GUI.exe"
-            cp -R "$RUNTIME_DIR" portable-package/WaveDrom-GUI/WebView2Runtime
+            touch portable-package/WaveDrom-GUI/portable.flag
             cat > portable-package/WaveDrom-GUI/使用说明.txt <<'TEXT'
-            WaveDrom GUI Windows x64 绿色便携包
+            WaveDrom GUI Windows x64 精简便携包
 
             直接运行 WaveDrom GUI.exe，无需安装本程序。
-            已内置 WebView2 Fixed Runtime，无需系统预装 WebView2，也无需联网下载运行库。
+            运行需要 Microsoft Edge WebView2 Runtime。Windows 11 已自带；Windows 10 若未安装，请先从微软官网安装 WebView2 Runtime。
             设置和浏览器数据保存在同目录 app-data；删除该目录会重置设置。
-            请将整个文件夹放在本地磁盘，不要从网络共享或 UNC 路径运行。
-            Fixed Runtime 不自动更新，请通过升级整个便携包获取安全更新。
+            请将整个文件夹放在可写入的本地磁盘目录。
             TEXT
             PORTABLE_OUTPUT="WaveDrom-Gui-${CNB_BRANCH}-x64-portable.zip"
             (cd portable-package && zip -q -6 -r "../$PORTABLE_OUTPUT" WaveDrom-GUI)
             unzip -t "$PORTABLE_OUTPUT" >/dev/null
             sha256sum "$SETUP_OUTPUT" "$PORTABLE_OUTPUT" > "WaveDrom-Gui-${CNB_BRANCH}-x64-sha256.txt"
             ls -lh "$SETUP_OUTPUT" "$PORTABLE_OUTPUT" WaveDrom-Gui-*-x64-sha256.txt
-            rm -rf portable-runtime portable-package \
-              webview2-download.html webview2-runtime-url.txt \
-              webview2-runtime.cab webview2-runtime.cab.sha256
+            rm -rf portable-package
 
         - <<: *publish-eo
 
@@ -187,7 +148,7 @@
             {
               echo "WaveDrom-Gui $CNB_BRANCH"
               echo
-              echo "Web 可视化编辑器、Tauri Windows 桌面客户端（安装包与绿色便携包）、wavedrom-render Skill、VS Code 扩展（.vsix）与 kodbox 插件（.zip）的版本发布。"
+              echo "Web 可视化编辑器、Tauri Windows 桌面客户端（安装包与精简便携包）、wavedrom-render Skill、VS Code 扩展（.vsix）与 kodbox 插件（.zip）的版本发布。"
               echo
               if [ -s LATEST_CHANGELOG.md ]; then
                 cat LATEST_CHANGELOG.md
