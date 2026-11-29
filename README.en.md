@@ -75,6 +75,15 @@ The waveform editor inside your own kodbox: timing-diagram files in the drive ar
 - Exported images embed WaveJSON metadata: SVG `<metadata>` / PNG `iTXt` text chunk (pure JS, zero dependencies, hand-written CRC32); import sniffs the file header and reads it back automatically, without affecting how the image displays. They also store an **export-source marker** (`data-export` attribute / `WaveDromGui` iTXt keyword) so importers can redraw in the same style
 - Fonts: UI and data/code fonts can independently use system or online families. Online fonts paint with a system fallback first and switch only after a successful load; failures can be retried. UI size is 11–18px and data size 12–22px. **Official-render** SVG/PNG exports always use the light original palette and are independent of UI font, size and theme, while **editor vector-rebuild** exports follow the current theme background, font and size (what you see is what you get)
 
+## Versioning and releases
+
+Release tags follow `vYYMMDD.N`:
+
+- `YYMMDD`: release date; for example, `261129` means 2026-11-29.
+- `N`: release number for that day, starting at `0` and incrementing by `1` for each additional release on the same day.
+
+For example, the first release on a day is `v261129.0`, and the second is `v261129.1`. Pushing a tag triggers the CNB release pipeline.
+
 ## Credits
 
 - [WaveDrom](https://wavedrom.com/) — the official rendering engine, skins and examples
