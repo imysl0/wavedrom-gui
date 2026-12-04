@@ -555,6 +555,7 @@ html:not([data-mobile])[data-show-preview="0"][data-show-code="0"] #splitMain { 
   flex: none; display: flex; align-items: center; gap: 8px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--line-soft);
+  position: relative; /* 手机端缩放浮层的定位锚 */
 }
 .icon-btn:disabled { opacity: .32; pointer-events: none; }
 .col-stepper { display: flex; gap: 4px; margin-left: 4px; }
@@ -626,6 +627,47 @@ html:not([data-mobile])[data-show-preview="0"][data-show-code="0"] #splitMain { 
 .zoom-ctl .zoom-pct:hover, .zoom-ctl .zoom-pct:focus-visible { color: var(--acc-text); outline: none; }
 html[data-mobile] .zoom-ctl input[type="range"] { width: 110px; }
 html[data-mobile] .zoom-ctl .zoom-pct { min-width: 34px; }
+/* ---- 手机端：缩放收成工具栏右侧的「🔍 100%」胶囊，点开小浮层滑（桌面仍用内联滑条） ---- */
+.zoom-chip { display: none; }
+html[data-mobile] .zoom-ctl { display: none; }
+html[data-mobile] .zoom-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  margin-left: auto; padding: 0 10px; height: 30px;
+  font: 600 11.5px var(--font-mono); color: var(--muted);
+}
+html[data-mobile] .zoom-chip[aria-expanded="true"] { border-color: var(--acc); color: var(--acc-text); background: var(--acc-veil); }
+.zoom-chip svg { flex: none; }
+.zoom-pop {
+  display: none; position: absolute; z-index: 60;
+  top: calc(100% + 4px); right: 8px;
+  align-items: center; gap: 6px;
+  padding: 9px 10px;
+  background: var(--raise); border: 1px solid var(--line-hover); border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+}
+.zoom-pop.open { display: flex; }
+html:not([data-mobile]) .zoom-pop { display: none; }
+.zoom-pop input[type="range"] {
+  width: 190px; height: 22px; margin: 0 2px;
+  -webkit-appearance: none; appearance: none;
+  background: transparent; color: var(--acc); cursor: pointer;
+}
+.zoom-pop input[type="range"]::-webkit-slider-runnable-track {
+  height: 5px; border-radius: 3px;
+  background: linear-gradient(to right, var(--acc) 0 var(--fill, 47%), var(--line) var(--fill, 47%) 100%);
+}
+.zoom-pop input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px; height: 18px; border-radius: 50%;
+  background: var(--acc); border: 2px solid var(--panel);
+  box-shadow: 0 1px 4px rgba(2, 8, 20, .3);
+  margin-top: -6.5px;
+}
+.zoom-pop input[type="range"]::-moz-range-track { height: 5px; border-radius: 3px; background: var(--line); }
+.zoom-pop input[type="range"]::-moz-range-progress { height: 5px; border-radius: 3px; background: var(--acc); }
+.zoom-pop input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--acc); border: 2px solid var(--panel); }
+.zoom-pop .zoom-pct { min-width: 38px; text-align: center; cursor: pointer; user-select: none; font: 600 11.5px var(--font-mono); color: var(--muted); }
+.zoom-pop .zoom-pct:active { color: var(--acc-text); }
 
 .grid-scroll { flex: 1; overflow: auto; position: relative; background: var(--wave-bg); }
 .grid-inner { min-width: max-content; padding-bottom: 40px; position: relative; }
@@ -1569,6 +1611,16 @@ html[data-mobile] {
         <input type="range" id="gridZoomRange" min="10" max="200" step="1" value="100" aria-label="编辑区缩放" data-i18n-aria="编辑区缩放">
         <button class="icon-btn" id="gridZoomIn" data-i18n-title="放大编辑区" aria-label="放大编辑区" data-i18n-aria="放大编辑区"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="m14 14-3.2-3.2M5 7h4M7 5v4"/></svg></button>
         <span class="zoom-pct" id="gridZoomPct" role="button" tabindex="0" title="单击恢复 100%" data-i18n-title="单击恢复 100%">100%</span>
+      </div>
+      <!-- 手机端：缩放进「🔍 100%」胶囊，点开浮层调整；与内联滑条共用同一档位 -->
+      <button class="btn zoom-chip" id="gridZoomChip" aria-haspopup="true" aria-expanded="false" data-i18n-title="编辑区缩放" data-i18n-aria="编辑区缩放">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="m14 14-3.2-3.2M5 7h4M7 5v4"/></svg><span id="gridZoomChipPct">100%</span>
+      </button>
+      <div class="zoom-pop" id="gridZoomPop" role="dialog" aria-label="编辑区缩放" data-i18n-aria="编辑区缩放">
+        <button class="icon-btn" id="zipOut" data-i18n-title="缩小编辑区" aria-label="缩小编辑区" data-i18n-aria="缩小编辑区"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="m14 14-3.2-3.2M5 7h4"/></svg></button>
+        <input type="range" id="zipRange" min="10" max="200" step="1" value="100" aria-label="编辑区缩放" data-i18n-aria="编辑区缩放">
+        <button class="icon-btn" id="zipIn" data-i18n-title="放大编辑区" aria-label="放大编辑区" data-i18n-aria="放大编辑区"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="m14 14-3.2-3.2M5 7h4M7 5v4"/></svg></button>
+        <span class="zoom-pct" id="zipPct" role="button" tabindex="0" title="单击恢复 100%" data-i18n-title="单击恢复 100%">100%</span>
       </div>
       <span class="hint" id="hintBox" tabindex="0" aria-label="操作说明" data-i18n-aria="操作说明"><span data-i18n="说明">说明</span><span class="hint-pop" role="tooltip" data-i18n="左键点选状态，数据格弹窗可设标签、填充色、放置节点 · 滚轮微调状态（范围见设置） · 先选笔刷，点击落状态，向右拖动 = 延续 · 右键清除 · Ctrl+Z 撤销 / Ctrl+Y 重做">左键点选状态，数据格弹窗可设标签、填充色、放置节点 · 滚轮微调状态（范围见设置） · 先选笔刷，点击落状态，向右拖动 = 延续 · 右键清除 · Ctrl+Z 撤销 / Ctrl+Y 重做</span></span>
     </div>
@@ -9996,10 +10048,15 @@ function applyGridZoom(v, opts = {}) {
   gridZoom = z;
   const inner = $('#gridInner'), scroll = $('#gridScroll');
   if (z === 100) inner.style.zoom = ''; else inner.style.zoom = z / 100;
-  const range = $('#gridZoomRange');
-  range.value = z;
-  range.style.setProperty('--fill', ((z - GRID_ZOOM_MIN) / (GRID_ZOOM_MAX - GRID_ZOOM_MIN) * 100) + '%');
-  $('#gridZoomPct').textContent = z + '%';
+  /* 两套控件（桌面内联滑条 / 手机胶囊浮层）同档位同步 */
+  const fill = ((z - GRID_ZOOM_MIN) / (GRID_ZOOM_MAX - GRID_ZOOM_MIN) * 100) + '%';
+  [['#gridZoomRange', '#gridZoomPct'], ['#zipRange', '#zipPct']].forEach(([rs, ps]) => {
+    const r = $(rs);
+    r.value = z;
+    r.style.setProperty('--fill', fill);
+    $(ps).textContent = z + '%';
+  });
+  $('#gridZoomChipPct').textContent = z + '%';
   /* 以可视区中心为锚点换算滚动位置：缩放后视线停在原内容位置附近 */
   if (opts.anchor !== false && prev && prev !== z) {
     const cw = scroll.clientWidth, ch = scroll.clientHeight, f = z / prev;
@@ -10018,6 +10075,29 @@ function initGridZoom() {
   pct.addEventListener('click', reset);
   pct.addEventListener('keydown', ev => {
     if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); reset(); }
+  });
+  /* 手机端：胶囊开合浮层；浮层内滑动 / ±10 步进 / 点百分比复位，共用同一 applyGridZoom */
+  const chip = $('#gridZoomChip'), pop = $('#gridZoomPop'), zip = $('#zipRange');
+  zip.addEventListener('input', () => applyGridZoom(zip.value, { store: true }));
+  $('#zipOut').addEventListener('click', () => applyGridZoom(gridZoom - 10, { store: true }));
+  $('#zipIn').addEventListener('click', () => applyGridZoom(gridZoom + 10, { store: true }));
+  const zipPct = $('#zipPct');
+  zipPct.addEventListener('click', reset);
+  zipPct.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); reset(); }
+  });
+  const setOpen = open => {
+    pop.classList.toggle('open', open);
+    chip.setAttribute('aria-expanded', open ? 'true' : 'false');
+  };
+  chip.addEventListener('click', ev => {
+    ev.stopPropagation();
+    setOpen(!pop.classList.contains('open'));
+  });
+  pop.addEventListener('click', ev => ev.stopPropagation());
+  document.addEventListener('click', () => { if (pop.classList.contains('open')) setOpen(false); });
+  document.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape' && pop.classList.contains('open')) setOpen(false);
   });
   applyGridZoom(gridZoomPref(), { anchor: false });
 }
