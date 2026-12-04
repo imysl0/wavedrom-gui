@@ -594,6 +594,39 @@ html:not([data-mobile])[data-show-preview="0"][data-show-code="0"] #splitMain { 
 }
 .editor-toolbar .hint:hover .hint-pop, .editor-toolbar .hint.pinned .hint-pop { display: block; }
 
+/* ---- 编辑区缩放：工具栏右侧滑动条，只缩放中间波形编辑区（显示缩放，不改文档） ---- */
+.editor-toolbar .zoom-ctl { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.editor-toolbar .zoom-ctl + .hint { margin-left: 10px; }
+.zoom-ctl input[type="range"] {
+  width: 150px; height: 18px; margin: 0 4px;
+  -webkit-appearance: none; appearance: none;
+  background: transparent; color: var(--acc); cursor: pointer;
+}
+.zoom-ctl input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 2px;
+  background: linear-gradient(to right, var(--acc) 0 var(--fill, 47%), var(--line) var(--fill, 47%) 100%);
+}
+.zoom-ctl input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px; height: 14px; border-radius: 50%;
+  background: var(--acc); border: 2px solid var(--panel);
+  box-shadow: 0 1px 4px rgba(2, 8, 20, .3);
+  margin-top: -5px;
+}
+.zoom-ctl input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
+.zoom-ctl input[type="range"]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--acc); }
+.zoom-ctl input[type="range"]::-moz-range-thumb {
+  width: 12px; height: 12px; border-radius: 50%;
+  background: var(--acc); border: 2px solid var(--panel);
+}
+.zoom-ctl .zoom-pct {
+  min-width: 40px; text-align: center; cursor: pointer; user-select: none;
+  font: 600 11px var(--font-mono); color: var(--muted);
+}
+.zoom-ctl .zoom-pct:hover, .zoom-ctl .zoom-pct:focus-visible { color: var(--acc-text); outline: none; }
+html[data-mobile] .zoom-ctl input[type="range"] { width: 110px; }
+html[data-mobile] .zoom-ctl .zoom-pct { min-width: 34px; }
+
 .grid-scroll { flex: 1; overflow: auto; position: relative; background: var(--wave-bg); }
 .grid-inner { min-width: max-content; padding-bottom: 40px; position: relative; }
 .mini-edges { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 2; }
@@ -1530,6 +1563,13 @@ html[data-mobile] {
         <button class="btn ghost" data-act="add-col" data-n="4" data-i18n-title="网格增加 4 拍">＋4</button>
       </div>
       <button class="chain-pill" id="chainBtn" data-act="toggle-autochain" aria-pressed="false" title="自动连续模式：锁定一格连续给状态、逐格右移（中键点单元格可一步启动+选中）"><span class="chain-title"><span class="ct-full">自动</span><span class="ct-short">自动</span></span></button>
+      <!-- 编辑区缩放：只作用于中间波形编辑区（显示层缩放），与图表自身的 hscale / 自动缩放无关 -->
+      <div class="zoom-ctl" id="gridZoomCtl" role="group" aria-label="编辑区缩放" data-i18n-aria="编辑区缩放">
+        <button class="icon-btn" id="gridZoomOut" data-i18n-title="缩小编辑区" aria-label="缩小编辑区" data-i18n-aria="缩小编辑区"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="m14 14-3.2-3.2M5 7h4"/></svg></button>
+        <input type="range" id="gridZoomRange" min="10" max="200" step="1" value="100" aria-label="编辑区缩放" data-i18n-aria="编辑区缩放">
+        <button class="icon-btn" id="gridZoomIn" data-i18n-title="放大编辑区" aria-label="放大编辑区" data-i18n-aria="放大编辑区"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="m14 14-3.2-3.2M5 7h4M7 5v4"/></svg></button>
+        <span class="zoom-pct" id="gridZoomPct" role="button" tabindex="0" title="单击恢复 100%" data-i18n-title="单击恢复 100%">100%</span>
+      </div>
       <span class="hint" id="hintBox" tabindex="0" aria-label="操作说明" data-i18n-aria="操作说明"><span data-i18n="说明">说明</span><span class="hint-pop" role="tooltip" data-i18n="左键点选状态，数据格弹窗可设标签、填充色、放置节点 · 滚轮微调状态（范围见设置） · 先选笔刷，点击落状态，向右拖动 = 延续 · 右键清除 · Ctrl+Z 撤销 / Ctrl+Y 重做">左键点选状态，数据格弹窗可设标签、填充色、放置节点 · 滚轮微调状态（范围见设置） · 先选笔刷，点击落状态，向右拖动 = 延续 · 右键清除 · Ctrl+Z 撤销 / Ctrl+Y 重做</span></span>
     </div>
     <div class="grid-scroll" id="gridScroll"><div class="grid-inner" id="gridInner"></div></div>
@@ -1907,6 +1947,8 @@ const I18N_EN = {
  
   '撤销 (Ctrl+Z)': 'Undo (Ctrl+Z)', '重做 (Ctrl+Y)': 'Redo (Ctrl+Y)', '撤销': 'Undo', '重做': 'Redo',
   '网格拍数增减': 'Cycle count', '说明': 'Help',
+  '编辑区缩放': 'Editor zoom', '缩小编辑区': 'Zoom editor out', '放大编辑区': 'Zoom editor in',
+  '单击恢复 100%': 'Click to reset to 100%',
   '左键点选状态，数据格弹窗可设标签、填充色、放置节点 · 滚轮微调状态（范围见设置） · 先选笔刷，点击落状态，向右拖动 = 延续 · 右键清除 · Ctrl+Z 撤销 / Ctrl+Y 重做': 'Left-click to set a state; data-cell popup offers label, fill color and node placement · scroll to fine-tune a state (scope in Settings) · pick a brush then click/drag to paint (drag right = hold) · right-click to erase · Ctrl+Z undo / Ctrl+Y redo',
   /* 右栏 */
   '缩小': 'Zoom out', '放大': 'Zoom in', '重置缩放': 'Reset zoom', '收起': 'Collapse',
@@ -9938,9 +9980,51 @@ function loadDocFromHash() {
   if (ok) history.replaceState(null, '', location.pathname + location.search);
   return ok;
 }
+/* ---------- 编辑区缩放：工具栏右侧滑动条（10%–200%，无极） ----------
+   只缩放中间波形编辑区：显示层实现（CSS zoom），不改文档数据、与图表 hscale /
+   自动缩放互不影响；档位跨会话记住，点百分比数字回 100%。 */
+const GRID_ZOOM_KEY = 'wdgui-grid-zoom';
+const GRID_ZOOM_MIN = 10, GRID_ZOOM_MAX = 200;
+let gridZoom = null;
+function gridZoomPref() {
+  const v = parseInt(tryGet(GRID_ZOOM_KEY), 10);
+  return Number.isFinite(v) ? Math.min(GRID_ZOOM_MAX, Math.max(GRID_ZOOM_MIN, v)) : 100;
+}
+function applyGridZoom(v, opts = {}) {
+  const z = Math.min(GRID_ZOOM_MAX, Math.max(GRID_ZOOM_MIN, Math.round(v)));
+  const prev = gridZoom;
+  gridZoom = z;
+  const inner = $('#gridInner'), scroll = $('#gridScroll');
+  if (z === 100) inner.style.zoom = ''; else inner.style.zoom = z / 100;
+  const range = $('#gridZoomRange');
+  range.value = z;
+  range.style.setProperty('--fill', ((z - GRID_ZOOM_MIN) / (GRID_ZOOM_MAX - GRID_ZOOM_MIN) * 100) + '%');
+  $('#gridZoomPct').textContent = z + '%';
+  /* 以可视区中心为锚点换算滚动位置：缩放后视线停在原内容位置附近 */
+  if (opts.anchor !== false && prev && prev !== z) {
+    const cw = scroll.clientWidth, ch = scroll.clientHeight, f = z / prev;
+    scroll.scrollLeft = (scroll.scrollLeft + cw / 2) * f - cw / 2;
+    scroll.scrollTop = (scroll.scrollTop + ch / 2) * f - ch / 2;
+  }
+  if (opts.store) storeSet(GRID_ZOOM_KEY, String(z));
+}
+function initGridZoom() {
+  const range = $('#gridZoomRange');
+  range.addEventListener('input', () => applyGridZoom(range.value, { store: true }));
+  $('#gridZoomOut').addEventListener('click', () => applyGridZoom(gridZoom - 10, { store: true }));
+  $('#gridZoomIn').addEventListener('click', () => applyGridZoom(gridZoom + 10, { store: true }));
+  const reset = () => applyGridZoom(100, { store: true });
+  const pct = $('#gridZoomPct');
+  pct.addEventListener('click', reset);
+  pct.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); reset(); }
+  });
+  applyGridZoom(gridZoomPref(), { anchor: false });
+}
 function init() {
   scopeSkinFontRules();
   applyWaveBg();   // 存过「自定义」底色时，内联画布变量要赶在首次渲染前落位
+  initGridZoom();  // 编辑区缩放：恢复上次档位（赶在首次渲染前落位，避免闪跳）
   let restored = false;
   if (location.hash.length > 1) restored = loadDocFromHash();
   if (!restored) {
