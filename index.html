@@ -625,6 +625,10 @@ html:not([data-mobile])[data-show-preview="0"][data-show-code="0"] #splitMain { 
   font: 600 11px var(--font-mono); color: var(--muted);
 }
 .zoom-ctl .zoom-pct:hover, .zoom-ctl .zoom-pct:focus-visible { color: var(--acc-text); outline: none; }
+/* 只水平缩放模式的按下态（桌面内联与手机浮层同一颗钮） */
+.zoom-ctl .mode-btn[aria-pressed="true"], .zoom-pop .mode-btn[aria-pressed="true"] {
+  color: var(--acc-text); border-color: var(--acc); background: var(--acc-veil);
+}
 html[data-mobile] .zoom-ctl input[type="range"] { width: 110px; }
 html[data-mobile] .zoom-ctl .zoom-pct { min-width: 34px; }
 /* ---- 手机端：缩放收成工具栏右侧的「🔍 100%」胶囊，点开小浮层滑（桌面仍用内联滑条） ---- */
@@ -668,6 +672,12 @@ html:not([data-mobile]) .zoom-pop { display: none; }
 .zoom-pop input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--acc); border: 2px solid var(--panel); }
 .zoom-pop .zoom-pct { min-width: 38px; text-align: center; cursor: pointer; user-select: none; font: 600 11.5px var(--font-mono); color: var(--muted); }
 .zoom-pop .zoom-pct:active { color: var(--acc-text); }
+/* 手机上浮层里多了「= / ↔」两颗钮：收窄图标与滑条，360px 宽也放得下 */
+html[data-mobile] .zoom-pop { gap: 4px; padding: 8px; }
+html[data-mobile] .zoom-pop .icon-btn { width: 26px; height: 26px; }
+html[data-mobile] .zoom-pop input[type="range"] { width: 140px; }
+/* 时间轴压缩时拍号按步长抽稀：抽掉的列隐藏刻度左边界线 */
+.time-cell.sep-off { border-left-color: transparent; }
 
 .grid-scroll { flex: 1; overflow: auto; position: relative; background: var(--wave-bg); }
 .grid-inner { min-width: max-content; padding-bottom: 40px; position: relative; }
@@ -1607,6 +1617,8 @@ html[data-mobile] {
       <button class="chain-pill" id="chainBtn" data-act="toggle-autochain" aria-pressed="false" title="自动连续模式：锁定一格连续给状态、逐格右移（中键点单元格可一步启动+选中）"><span class="chain-title"><span class="ct-full">自动</span><span class="ct-short">自动</span></span></button>
       <!-- 编辑区缩放：只作用于中间波形编辑区（显示层缩放），与图表自身的 hscale / 自动缩放无关 -->
       <div class="zoom-ctl" id="gridZoomCtl" role="group" aria-label="编辑区缩放" data-i18n-aria="编辑区缩放">
+        <button class="icon-btn" id="zoomFitBtn" data-i18n-title="所有波形铺满宽度（只水平缩放）" aria-label="铺满宽度" data-i18n-aria="铺满宽度"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3.5 6.2h9M3.5 9.8h9"/></svg></button>
+        <button class="icon-btn mode-btn" id="zoomModeBtn" aria-pressed="false" title="只水平缩放（仅影响编辑区显示）" data-i18n-title="只水平缩放（仅影响编辑区显示）" aria-label="只水平缩放" data-i18n-aria="只水平缩放"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h12M4.6 5.4 2 8l2.6 2.6M11.4 5.4 14 8l-2.6 2.6"/></svg></button>
         <button class="icon-btn" id="gridZoomOut" data-i18n-title="缩小编辑区" aria-label="缩小编辑区" data-i18n-aria="缩小编辑区"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="m14 14-3.2-3.2M5 7h4"/></svg></button>
         <input type="range" id="gridZoomRange" min="10" max="200" step="1" value="100" aria-label="编辑区缩放" data-i18n-aria="编辑区缩放">
         <button class="icon-btn" id="gridZoomIn" data-i18n-title="放大编辑区" aria-label="放大编辑区" data-i18n-aria="放大编辑区"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="m14 14-3.2-3.2M5 7h4M7 5v4"/></svg></button>
@@ -1617,6 +1629,8 @@ html[data-mobile] {
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="m14 14-3.2-3.2M5 7h4M7 5v4"/></svg><span id="gridZoomChipPct">100%</span>
       </button>
       <div class="zoom-pop" id="gridZoomPop" role="dialog" aria-label="编辑区缩放" data-i18n-aria="编辑区缩放">
+        <button class="icon-btn" id="zipFitBtn" data-i18n-title="所有波形铺满宽度（只水平缩放）" aria-label="铺满宽度" data-i18n-aria="铺满宽度"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3.5 6.2h9M3.5 9.8h9"/></svg></button>
+        <button class="icon-btn mode-btn" id="zipModeBtn" aria-pressed="false" title="只水平缩放（仅影响编辑区显示）" data-i18n-title="只水平缩放（仅影响编辑区显示）" aria-label="只水平缩放" data-i18n-aria="只水平缩放"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h12M4.6 5.4 2 8l2.6 2.6M11.4 5.4 14 8l-2.6 2.6"/></svg></button>
         <button class="icon-btn" id="zipOut" data-i18n-title="缩小编辑区" aria-label="缩小编辑区" data-i18n-aria="缩小编辑区"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="m14 14-3.2-3.2M5 7h4"/></svg></button>
         <input type="range" id="zipRange" min="10" max="200" step="1" value="100" aria-label="编辑区缩放" data-i18n-aria="编辑区缩放">
         <button class="icon-btn" id="zipIn" data-i18n-title="放大编辑区" aria-label="放大编辑区" data-i18n-aria="放大编辑区"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="m14 14-3.2-3.2M5 7h4M7 5v4"/></svg></button>
@@ -2001,6 +2015,8 @@ const I18N_EN = {
   '网格拍数增减': 'Cycle count', '说明': 'Help',
   '编辑区缩放': 'Editor zoom', '缩小编辑区': 'Zoom editor out', '放大编辑区': 'Zoom editor in',
   '单击恢复 100%': 'Click to reset to 100%',
+  '铺满宽度': 'Fit to width', '所有波形铺满宽度（只水平缩放）': 'Fit all waveforms to the width (horizontal only)',
+  '只水平缩放': 'Horizontal only', '只水平缩放（仅影响编辑区显示）': 'Horizontal scaling only (editor display)',
   '左键点选状态，数据格弹窗可设标签、填充色、放置节点 · 滚轮微调状态（范围见设置） · 先选笔刷，点击落状态，向右拖动 = 延续 · 右键清除 · Ctrl+Z 撤销 / Ctrl+Y 重做': 'Left-click to set a state; data-cell popup offers label, fill color and node placement · scroll to fine-tune a state (scope in Settings) · pick a brush then click/drag to paint (drag right = hold) · right-click to erase · Ctrl+Z undo / Ctrl+Y redo',
   /* 右栏 */
   '缩小': 'Zoom out', '放大': 'Zoom in', '重置缩放': 'Reset zoom', '收起': 'Collapse',
@@ -2856,7 +2872,9 @@ WHEEL_CYCLES.seed = [...new Set(BRUSH_GROUPS.filter(g => g.name !== '间隙').fl
 WHEEL_CYCLES.nonclock = [...new Set([...WHEEL_CYCLES.signal, ...WHEEL_CYCLES.bus])];
 const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 let xclipSeq = 0;
-const gridCellW = () => CELLW * (state.hscale || 1);
+/* 时间轴显示倍率：只水平缩放 / 铺满用。纯显示——不写进文档、代码、官方预览与导出 */
+let gridXf = 1;
+const gridCellW = () => CELLW * (state.hscale || 1) * gridXf;
 
 /* ---------- 自动缩放：按最宽的总线标签自动挑水平缩放（1–8 整数，与手动档位同一套取值） ----------
    手动改 hscale 能加宽单元格让标签放得下，这里把它自动化：开关打开时每次文档变化都重算。
@@ -2957,7 +2975,7 @@ function maybePromptAutoscale() {
    整表作废——所有编辑都汇到 update，跨 update 不可能复用旧值；导出复用上一帧的同样不差。 */
 let lanePosCache = new WeakMap();
 function laneCharPositions(lane) {
-  const hs = state.hscale || 1;
+  const hs = (state.hscale || 1) + 'x' + gridXf;   // 缓存键带上显示倍率，压缩/回弹不会拿到旧坐标
   const hit = lanePosCache.get(lane);
   if (hit && hit.hs === hs) return hit.positions;
   const base = gridCellW() * (lane.period || 1);
@@ -4032,15 +4050,15 @@ function glyphSample(ch) {
    渲染器以后怎么改，小样就怎么变。水平缩放钉回 1×：它只示意衔接形状，不该跟着缩放走。
    底下蒙一条当前波形底色、数字框照画布那样蒙色，深色主题里看到的亮暗才是实际出图的亮暗。 */
 function busJoinSample(join, px) {
-  const keepJoin = state.busJoin, keepHs = state.hscale;
+  const keepJoin = state.busJoin, keepHs = state.hscale, keepXf = gridXf;
   let svg;
   try {
-    state.busJoin = join; state.hscale = 1;
+    state.busJoin = join; state.hscale = 1; gridXf = 1;
     const fake = newLane('', []);
     [['3', 'A'], ['4', 'B'], ['5', 'C']].forEach(([g, l], i) => { fake.slots[i] = { glyph: g, label: l }; });
     svg = laneSVG(fake, 3, cssVar('--glyph-sample'), 0, false);
   } finally {
-    state.busJoin = keepJoin; state.hscale = keepHs;   // 万一 laneSVG 抛了，也别把画布留在小样的档位上
+    state.busJoin = keepJoin; state.hscale = keepHs; gridXf = keepXf;   // 万一 laneSVG 抛了，也别把画布留在小样的档位上
   }
   svg.setAttribute('width', px); svg.setAttribute('height', Math.round(px * 28 / 124));
   svg.setAttribute('viewBox', '-2 10 124 28');
@@ -4229,6 +4247,42 @@ function gridWindow() {
   return { a: 0, b: computeCols() };
 }
 function gridWidth() { const w = gridWindow(); return (w.b - w.a) * gridCellW(); }
+
+/* ---------- 拍号 / 刻度间隔条抽稀（跟随时间轴显示压缩） ----------
+   列宽装不下所有拍号时，步长按 1 → 2 → 4 → 8 → 16… 取「放得下」的最小一档：
+   拍号与刻度间隔线同一档位、同一锚点（窗口内第一个有数字的列），按「列位置」取模——
+   自定义计数起点 / 倒标 / 底部拍号同样适用，并与文档的「隔 N 拍标一次」自然相乘。
+   只影响显示：拍号数据、代码、官方预览与导出都不变。 */
+let tickMeasureCtx = null;
+function tickTextW(text) {
+  if (!tickMeasureCtx) tickMeasureCtx = document.createElement('canvas').getContext('2d');
+  tickMeasureCtx.font = '500 12px ' + (cssVar('--font-mono') || 'monospace');
+  return tickMeasureCtx.measureText(text).width;
+}
+function applyTickThinning(cells, texts) {
+  let maxW = 0;
+  texts.forEach(t => { if (t) maxW = Math.max(maxW, tickTextW(t)); });
+  if (!maxW) return;
+  const w = gridCellW();
+  const need = maxW + 10;
+  let k = 1;
+  while (w * k < need && k < 64) k *= 2;
+  if (k <= 1) return;
+  let anchorIdx = -1;
+  for (let i = 0; i < texts.length; i++) if (texts[i]) { anchorIdx = i; break; }
+  if (anchorIdx < 0) return;
+  const anchorT = +cells[anchorIdx].dataset.t;
+  cells.forEach((el, i) => {
+    const t = +el.dataset.t;
+    if (((t - anchorT) % k + k) % k === 0) return;
+    if (texts[i]) {
+      const span = el.querySelector('.tick-num');
+      if (span) { el.title = span.title; span.textContent = ''; }  // 悬停仍能看到真实拍号
+      else el.textContent = '';
+    }
+    el.classList.add('sep-off');   // 刻度左边界线同步抽稀
+  });
+}
 
 /* ---------- 信号列宽：canvas 按实际字体测量 + 最长名自适应，手动值（state.sizes.namew）优先 ---------- */
 const NAMEW_MIN = 96, NAMEW_MAX = 480;       // 自适应列宽的下限 / 整列上限（超长名到此封顶，悬停可看全名）
@@ -4785,6 +4839,10 @@ function renderGrid() {
         cells.appendChild(h('div', { class: 'time-cell' + (headNums ? ' tick' : ''), 'data-t': t, style: `width:${gridCellW()}px` },
           h('span', { class: 'tick-num', title: fmtT('第 {n} 拍：点击设置计数起始值', { n: t }) }, label)));
       }
+      { // 拍号与间隔条抽稀（显示压缩时；列宽够就原样）
+        const tcs = [...cells.children];
+        applyTickThinning(tcs, tcs.map(c => c.querySelector('.tick-num')?.textContent || ''));
+      }
       /* 列边界：只放隐形的窄命中条，悬停/点按后在当前列上方弹出胶囊按钮（整列插入/删除，见 showColIns）。
          右端渲染到「最长通道的列数」为止——再往右是补白列，插/删都没有内容可操作。
          居中偏移 = 窄条宽度的一半（宽度改过要同步改，否则会偏离列边界）。 */
@@ -4820,7 +4878,11 @@ function renderGrid() {
       const v = footTL.L[t];
       const off = footTL.offset ?? 0;
       const label = (v === undefined || (footEvery > 1 && (((off + t) % footEvery) + footEvery) % footEvery !== 0)) ? '' : String(v);
-      nums.appendChild(h('div', { class: 'strip-num', style: `width:${gridCellW()}px` }, label));
+      nums.appendChild(h('div', { class: 'strip-num', 'data-t': t, style: `width:${gridCellW()}px` }, label));
+    }
+    { // 底部拍号同一套抽稀规则（无间隔线，只抽数字）
+      const fcs = [...nums.children].filter(c => c.classList.contains('strip-num'));
+      applyTickThinning(fcs, fcs.map(c => c.textContent || ''));
     }
     inner.appendChild(h('div', { class: 'strip foot-nums' }, nums));
   }
@@ -8740,7 +8802,13 @@ function getExportSvg() {
   return { str: new XMLSerializer().serializeToString(clone), w, h: hgt };
 }
 /* ---------- 编辑区导出：矢量重建网格（不含工具栏与空白行列） ---------- */
+/* 导出按文档几何恒定重建：屏幕上的显示缩放（等比 / 只水平）都不进入导出 */
 function buildEditorSvg() {
+  const keep = gridXf;
+  gridXf = 1;
+  try { return buildEditorSvgCore(); } finally { gridXf = keep; }
+}
+function buildEditorSvgCore() {
   const inner = $('#gridInner');
   if (!state.tree.length) { toast(i18n('编辑区还没有内容'), true); return null; }
   const NS = 'http://www.w3.org/2000/svg';
@@ -10033,54 +10101,121 @@ function loadDocFromHash() {
   return ok;
 }
 /* ---------- 编辑区缩放：工具栏右侧滑动条（10%–200%，无极） ----------
-   只缩放中间波形编辑区：显示层实现（CSS zoom），不改文档数据、与图表 hscale /
-   自动缩放互不影响；档位跨会话记住，点百分比数字回 100%。 */
+   两种模式，都只影响中间波形编辑区的显示，不改文档数据、与图表 hscale / 自动缩放无关：
+   - 等比（默认）：CSS zoom 整体缩放；
+   - 只水平（↔）：时间轴列宽乘显示倍率 gridXf，名称列 / 字号 / 行高不动，
+     走编辑区渲染路径（拍号与刻度间隔条随列宽自动抽稀）。
+   「=」铺满：按可视宽算倍率，宽了缩、窄了放（10%–500%；手动滑条仍 10–200，
+   超过 200 时滑条钉在 200、百分比如实显示）。档位与模式跨会话记住，点百分比回 100%。 */
 const GRID_ZOOM_KEY = 'wdgui-grid-zoom';
-const GRID_ZOOM_MIN = 10, GRID_ZOOM_MAX = 200;
+const GRID_ZOOM_X_KEY = 'wdgui-grid-zoom-x';
+const GRID_ZOOM_MIN = 10, GRID_ZOOM_MAX = 200, GRID_ZOOM_FIT_MAX = 500;
 let gridZoom = null;
+let gridZoomMode = 'both';   // 'both' 等比 | 'x' 只水平
 function gridZoomPref() {
+  const mode = tryGet(GRID_ZOOM_X_KEY) === '1' ? 'x' : 'both';
+  const max = mode === 'x' ? GRID_ZOOM_FIT_MAX : GRID_ZOOM_MAX;
   const v = parseInt(tryGet(GRID_ZOOM_KEY), 10);
-  return Number.isFinite(v) ? Math.min(GRID_ZOOM_MAX, Math.max(GRID_ZOOM_MIN, v)) : 100;
+  return { mode, zoom: Number.isFinite(v) ? Math.min(max, Math.max(GRID_ZOOM_MIN, Math.round(v))) : 100 };
 }
-function applyGridZoom(v, opts = {}) {
-  const z = Math.min(GRID_ZOOM_MAX, Math.max(GRID_ZOOM_MIN, Math.round(v)));
-  const prev = gridZoom;
-  gridZoom = z;
-  const inner = $('#gridInner'), scroll = $('#gridScroll');
-  if (z === 100) inner.style.zoom = ''; else inner.style.zoom = z / 100;
-  /* 两套控件（桌面内联滑条 / 手机胶囊浮层）同档位同步 */
-  const fill = ((z - GRID_ZOOM_MIN) / (GRID_ZOOM_MAX - GRID_ZOOM_MIN) * 100) + '%';
+function syncGridZoomControls(z) {
+  const sliderVal = Math.min(GRID_ZOOM_MAX, z);   // 铺满可超 200：滑条钉在 200，读数如实
+  const fill = ((sliderVal - GRID_ZOOM_MIN) / (GRID_ZOOM_MAX - GRID_ZOOM_MIN) * 100) + '%';
   [['#gridZoomRange', '#gridZoomPct'], ['#zipRange', '#zipPct']].forEach(([rs, ps]) => {
     const r = $(rs);
-    r.value = z;
+    r.value = sliderVal;
     r.style.setProperty('--fill', fill);
     $(ps).textContent = z + '%';
   });
   $('#gridZoomChipPct').textContent = z + '%';
-  /* 以可视区中心为锚点换算滚动位置：缩放后视线停在原内容位置附近 */
-  if (opts.anchor !== false && prev && prev !== z) {
-    const cw = scroll.clientWidth, ch = scroll.clientHeight, f = z / prev;
-    scroll.scrollLeft = (scroll.scrollLeft + cw / 2) * f - cw / 2;
-    scroll.scrollTop = (scroll.scrollTop + ch / 2) * f - ch / 2;
+  const xOn = gridZoomMode === 'x';
+  $('#zoomModeBtn').setAttribute('aria-pressed', xOn ? 'true' : 'false');
+  $('#zipModeBtn').setAttribute('aria-pressed', xOn ? 'true' : 'false');
+}
+function applyGridZoom(v, opts = {}) {
+  const inner = $('#gridInner'), scroll = $('#gridScroll');
+  const oldMode = gridZoomMode;
+  const oldX = oldMode === 'x' ? gridXf : (gridZoom != null ? gridZoom / 100 : 1);
+  const newMode = opts.mode === 'x' || opts.mode === 'both' ? opts.mode : oldMode;
+  const z = Math.min(newMode === 'x' ? GRID_ZOOM_FIT_MAX : GRID_ZOOM_MAX,
+                     Math.max(GRID_ZOOM_MIN, Math.round(v)));
+  gridZoom = z;
+  gridZoomMode = newMode;
+  syncGridZoomControls(z);
+
+  const doRender = () => { renderGrid(); renderEdges(); };
+  if (opts.render === false) {
+    // 启动恢复：只落变量，随后的首次 renderGrid 自然带上
+    if (newMode === 'x') { inner.style.zoom = ''; gridXf = z / 100; }
+    else { gridXf = 1; inner.style.zoom = z === 100 ? '' : z / 100; }
+  } else if (newMode === 'x') {
+    inner.style.zoom = '';
+    const f = z / 100;
+    if (gridXf !== f || oldMode !== 'x') {
+      gridXf = f;
+      doRender();
+      if (opts.anchor !== false && oldX > 0) {
+        const cw = scroll.clientWidth, ch = scroll.clientHeight, ratio = f / oldX;
+        scroll.scrollLeft = (scroll.scrollLeft + cw / 2) * ratio - cw / 2;
+        scroll.scrollTop = (scroll.scrollTop + ch / 2) * ratio - ch / 2;
+      }
+    }
+  } else {
+    const backToNatural = gridXf !== 1;
+    gridXf = 1;
+    if (z === 100) inner.style.zoom = ''; else inner.style.zoom = z / 100;
+    if (backToNatural) doRender();
+    if (opts.anchor !== false && oldX > 0 && oldX !== z / 100) {
+      const cw = scroll.clientWidth, ch = scroll.clientHeight, ratio = (z / 100) / oldX;
+      scroll.scrollLeft = (scroll.scrollLeft + cw / 2) * ratio - cw / 2;
+      scroll.scrollTop = (scroll.scrollTop + ch / 2) * ratio - ch / 2;
+    }
   }
-  if (opts.store) storeSet(GRID_ZOOM_KEY, String(z));
+  if (opts.store) {
+    storeSet(GRID_ZOOM_KEY, String(z));
+    storeSet(GRID_ZOOM_X_KEY, newMode === 'x' ? '1' : '0');
+  }
+}
+function setGridZoomMode(mode, opts = {}) {
+  applyGridZoom(gridZoom == null ? 100 : gridZoom, { ...opts, mode: mode === 'x' ? 'x' : 'both' });
+}
+/* 「=」铺满：目标列宽 =（编辑区可视宽 − 名称列宽）÷ 当前窗口拍数；只水平，宽了缩窄了放 */
+function fitGridWidth() {
+  if (!state.tree.length) return;
+  const scroll = $('#gridScroll');
+  const corner = document.querySelector('#gridInner .time-corner');
+  const win = gridWindow();
+  const n = Math.max(1, win.b - win.a);
+  const namew = corner ? corner.getBoundingClientRect().width : 196;
+  const avail = Math.max(40, scroll.clientWidth - namew - 4);
+  const pct = Math.floor(avail / n / (CELLW * (state.hscale || 1)) * 100); // 向下取整，保证真能放下
+  applyGridZoom(pct, { mode: 'x', anchor: false, store: true });
 }
 function initGridZoom() {
+  const step = d => {
+    const base = Math.min(GRID_ZOOM_MAX, Math.max(GRID_ZOOM_MIN, gridZoom == null ? 100 : gridZoom));
+    applyGridZoom(base + d, { store: true });
+  };
   const range = $('#gridZoomRange');
   range.addEventListener('input', () => applyGridZoom(range.value, { store: true }));
-  $('#gridZoomOut').addEventListener('click', () => applyGridZoom(gridZoom - 10, { store: true }));
-  $('#gridZoomIn').addEventListener('click', () => applyGridZoom(gridZoom + 10, { store: true }));
+  $('#gridZoomOut').addEventListener('click', () => step(-10));
+  $('#gridZoomIn').addEventListener('click', () => step(10));
   const reset = () => applyGridZoom(100, { store: true });
   const pct = $('#gridZoomPct');
   pct.addEventListener('click', reset);
   pct.addEventListener('keydown', ev => {
     if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); reset(); }
   });
-  /* 手机端：胶囊开合浮层；浮层内滑动 / ±10 步进 / 点百分比复位，共用同一 applyGridZoom */
+  const toggleMode = () => setGridZoomMode(gridZoomMode === 'x' ? 'both' : 'x', { store: true });
+  $('#zoomModeBtn').addEventListener('click', toggleMode);
+  $('#zipModeBtn').addEventListener('click', toggleMode);
+  $('#zoomFitBtn').addEventListener('click', fitGridWidth);
+  $('#zipFitBtn').addEventListener('click', fitGridWidth);
+  /* 手机端：胶囊开合浮层；浮层内滑动 / ±10 / 模式 / 铺满 / 点百分比复位，共用同一套逻辑 */
   const chip = $('#gridZoomChip'), pop = $('#gridZoomPop'), zip = $('#zipRange');
   zip.addEventListener('input', () => applyGridZoom(zip.value, { store: true }));
-  $('#zipOut').addEventListener('click', () => applyGridZoom(gridZoom - 10, { store: true }));
-  $('#zipIn').addEventListener('click', () => applyGridZoom(gridZoom + 10, { store: true }));
+  $('#zipOut').addEventListener('click', () => step(-10));
+  $('#zipIn').addEventListener('click', () => step(10));
   const zipPct = $('#zipPct');
   zipPct.addEventListener('click', reset);
   zipPct.addEventListener('keydown', ev => {
@@ -10099,7 +10234,8 @@ function initGridZoom() {
   document.addEventListener('keydown', ev => {
     if (ev.key === 'Escape' && pop.classList.contains('open')) setOpen(false);
   });
-  applyGridZoom(gridZoomPref(), { anchor: false });
+  const pref = gridZoomPref();
+  applyGridZoom(pref.zoom, { mode: pref.mode, anchor: false, render: false });
 }
 function init() {
   scopeSkinFontRules();
