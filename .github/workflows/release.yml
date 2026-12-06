@@ -1,7 +1,8 @@
 # GitHub 侧只负责「打 tag 后构建 + 发布同名 Release」；代码由 CNB 流水线
 # 同步过来（.cnb.yml 的 git-sync push_tags），这里不做部署、也不回写任何分支。
-# 构建步骤与 .cnb.yml 的 tag_push 流水线保持一致：写入版本号 → 打包 VS Code
-# 扩展 → 打包 kodbox 插件 → index.html 改名为 wavedrom-gui.html → 上传三个 Release 附件。
+# 产物与 .cnb.yml 的 tag_push 流水线对齐：版本号 → Windows 桌面客户端（NSIS 安装包
+# + 精简便携包 + sha256）→ VS Code 扩展 → kodbox 插件 → index.html 改名为
+# wavedrom-gui.html，六件一起挂到同名 Release。
 name: Release
 
 on:
@@ -18,8 +19,120 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Windows 桌面客户端（Tauri）。产物与 .cnb.yml 的 tag_push「构建发布产物 · windows」
+  # 同名同结构：WaveDrom-Gui-<tag>-x64-setup.exe / -portable.zip / -sha256.txt。
+  # CNB 侧在 Linux 上用 cargo-xwin 交叉编译（自定义 Docker 镜像），这里直接用
+  # windows runner 原生编译——工具链由 runner 自带，不引入镜像构建这一步。
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 使用 Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # 版本号写两处：index.html 的 app-version（应用内版本徽标）与 tauri.ci.json
+      # （安装包/可执行文件版本，走 --config 合并进 tauri.conf.json）。
+      # 换算规则与 .cnb.yml 完全一致：v261206.0 → 261206.0.0。
+      - name: 写入版本号
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+
+          const tag = process.env.TAG;
+          const match = /^v(\d+)\.(\d+)(?:\.(\d+))?$/.exec(tag || '');
+          if (!match) {
+            throw new Error(`Tag 格式无效，应为 v主版本.次版本[.修订版本]：${tag || '(空)'}`);
+          }
+          const version = `${match[1]}.${match[2]}.${match[3] || '0'}`;
+          console.log(`安装包版本：${version}`);
+
+          const file = 'index.html';
+          const marker = '<meta name="app-version" content="dev">';
+          const html = fs.readFileSync(file, 'utf8');
+          const matches = html.split(marker).length - 1;
+          if (matches !== 1) {
+            throw new Error(`预期找到 1 个开发版版本源，实际找到 ${matches} 个`);
+          }
+
+          const versionMeta = `<meta name="app-version" content="${tag}">`;
+          const next = html.replace(marker, versionMeta);
+          fs.writeFileSync(file, next, 'utf8');
+
+          const saved = fs.readFileSync(file, 'utf8');
+          if (!saved.includes(versionMeta) || saved.includes(marker)) {
+            throw new Error('版本号写入后校验失败');
+          }
+
+          fs.writeFileSync('src-tauri/tauri.ci.json', JSON.stringify({ version }, null, 2) + '\n', 'utf8');
+          console.log(`已将应用版本号写入为 ${tag}`);
+          NODE
+
+      - name: 检查 Rust 工具链
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustc --version
+          cargo --version
+
+      # 只缓存 crate 源码，不缓存 target：Tauri 的 release 目录很大，
+      # 每次上传下载反而更慢，构建时间本来就在十几分钟量级。
+      - name: 缓存 Cargo 依赖源码
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-windows-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: cargo-windows-
+
+      - name: 安装前端依赖
+        shell: bash
+        run: npm ci
+
+      # beforeBuildCommand（scripts/prepare-desktop.mjs）会把已经写好版本号的
+      # index.html 拷进 src-tauri/frontend，再由 Tauri 打进 exe。
+      - name: 构建 Windows exe 与 NSIS 安装包
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx tauri build --bundles nsis --config src-tauri/tauri.ci.json --no-sign
+
+      - name: 打包便携包与 sha256
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          EXE="src-tauri/target/release/wavedrom-gui-desktop.exe"
+          test -s "$EXE"
+          SETUP_FILE=$(find src-tauri/target/release/bundle/nsis \
+            -maxdepth 1 -type f -name '*-setup.exe' -print -quit)
+          test -n "$SETUP_FILE"
+          test -s "$SETUP_FILE"
+          mkdir -p dist-windows
+          node scripts/package-windows.mjs --exe "$EXE" --setup "$SETUP_FILE" --tag "$TAG" --out dist-windows
+          ls -l dist-windows
+
+      - name: 上传 Windows 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist-windows/*
+          if-no-files-found: error
+          retention-days: 7
+
   release:
     runs-on: ubuntu-latest
+    # Windows 产物是 Release 附件的一部分：构建失败就不发版，避免出现缺附件的同名 Release
+    needs: windows
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
@@ -32,6 +145,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+
+      - name: 取回 Windows 产物
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+          path: dist-windows
 
       - name: 写入版本号
         env:
@@ -116,7 +235,7 @@ jobs:
           {
             echo "WaveDrom-Gui ${TAG}"
             echo
-            echo "Web 可视化编辑器、wavedrom-render Skill、VS Code 扩展（.vsix）与 kodbox 插件（.zip）的版本发布。"
+            echo "Web 可视化编辑器、Tauri Windows 桌面客户端（安装包与精简便携包）、wavedrom-render Skill、VS Code 扩展（.vsix）与 kodbox 插件（.zip）的版本发布。"
             echo
             if [ -s LATEST_CHANGELOG.md ]; then
               cat LATEST_CHANGELOG.md
@@ -157,6 +276,8 @@ jobs:
           test -s wavedrom-kodbox-plugin.zip
 
       - name: 准备 Release 附件
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           test -f index.html
@@ -164,6 +285,11 @@ jobs:
           test -f wavedrom-gui.html
           test -f vscode/wavedrom-gui-vscode.vsix
           test -s wavedrom-kodbox-plugin.zip
+          # Windows 三件套：上游 windows 任务产出，这里只校验文件名与大小
+          ls -l dist-windows
+          test -s "dist-windows/WaveDrom-Gui-${TAG}-x64-setup.exe"
+          test -s "dist-windows/WaveDrom-Gui-${TAG}-x64-portable.zip"
+          test -s "dist-windows/WaveDrom-Gui-${TAG}-x64-sha256.txt"
 
       - name: 发布 Release
         env:
@@ -173,6 +299,8 @@ jobs:
           set -euo pipefail
           test -s RELEASE_NOTES.md
           files=(wavedrom-gui.html vscode/wavedrom-gui-vscode.vsix wavedrom-kodbox-plugin.zip)
+          # Windows 三件套（安装包 / 便携包 / 校验清单）来自 windows 任务，目录里就这三个
+          files+=(dist-windows/*)
           # 同名 Release 已存在时（流水线重跑/补附件）改为覆盖上传并同步刷新说明，避免重复创建报错
           if gh release view "$TAG" --json id >/dev/null 2>&1; then
             gh release upload "$TAG" --clobber "${files[@]}"

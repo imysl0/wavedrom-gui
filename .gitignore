@@ -7,5 +7,7 @@ node_modules/
 src-tauri/target/
 src-tauri/frontend/index.html
 src-tauri/gen/
+# 发版流水线临时写的版本配置（`tauri build --config` 用），不进仓库
+src-tauri/tauri.ci.json
 # kodbox 插件随包构建产物（node kodbox/scripts/build.js 从 ../index.html 生成）
 kodbox/static/app/editor.html
