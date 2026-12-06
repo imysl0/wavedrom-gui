@@ -3782,7 +3782,11 @@ function laneSVG(lane, colCount, color, cropX, noVeil) {
     return { t: inw(1.4 * s) + s, b: inw(1.4 * s) + s, ax: x + s, ay: MID };
   };
   const joinShape = (xa, xb, gL, gR) => {
-    const s = Math.max(1.5, Math.min(JOIN_S, (xb - xa - 4) / 2));
+    /* 斜切量：定死 4px 上限，窄块按 (宽-4)/2 收；下限也从 1.5px 改成「不超过 1/4 格」——
+       只水平压缩把格宽压到 6px 以下时，1.5px 的下限会突破 (宽-4)/2，尖顶往邻格多探出去。
+       格宽 ≥ 6px 时 min(1.5, w/4) 仍是 1.5，与原几何一致。 */
+    const bw = xb - xa;
+    const s = Math.max(Math.min(1.5, bw / 4), Math.min(JOIN_S, (bw - 4) / 2));
     const LE = joinEnd(gL, xa, 'L', s), RE = joinEnd(gR, xb, 'R', s);
     let d = `M${LE.t} 13L${RE.t} 13`;
     if (RE.ax !== undefined) d += `L${RE.ax} ${RE.ay}`;
