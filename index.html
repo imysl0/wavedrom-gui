@@ -4293,6 +4293,24 @@ function computeCols() {
   if (max === 0) return Math.max(8, min);
   return Math.max(max, min);
 }
+/* 内容实际占的列数（不含「网格 ＋/− 拍」的补白） */
+function contentUnits() {
+  let m = 0;
+  eachLane(l => { m = Math.max(m, laneUnits(l)); });
+  return m;
+}
+/* 「网格 ＋/− 拍」设的列数下限（wdgui-cols-min）在删掉末尾内容时跟着收。
+   网格正好被内容占满（没有补白列）时，删掉最后一拍后若下限还停在老值，
+   网格会凭空多出一列空白，再点「铺满」仍按老列数算，看起来像没生效。
+   有补白列（prevContent < min）时不动——那是用户自己「＋拍」加出来的工作区。 */
+function reconcileColsMin(prevContent) {
+  const min = +tryGet('wdgui-cols-min') || 0;
+  if (min <= 0 || prevContent < min) return false;
+  const content = contentUnits();
+  if (content >= min) return false;
+  storeSet('wdgui-cols-min', String(content));
+  return true;   // 调用方若已渲染过，需要再刷一次才看得到列数变化
+}
 /* 编辑区可见窗口：hbounds 裁剪时为 [a, b)；右端不超过内容列数（官方 xmax 只裁不扩） */
 function gridWindow() {
   if (state.hb && state.hb[1] > state.hb[0]) {
@@ -6456,8 +6474,10 @@ function insertCycleAt(col) {
 }
 function removeCycleAt(col) {
   let n = 0, edges = 0;
+  const prevContent = contentUnits();
   eachLane(lane => { const r = removeLaneCycle(lane, cycleSlotOf(lane, col)); if (r >= 0) { n++; edges += r; } });
   if (n) {
+    reconcileColsMin(prevContent);
     state.head.tick = shiftTickArray(state.head.tick, col, true);
     state.head.tock = shiftTickArray(state.head.tock, col, true);
     state.foot.tick = shiftTickArray(state.foot.tick, col, true);
@@ -6493,8 +6513,10 @@ function doInsertLaneCycle(lane, k) {
   toast(fmtT('已在第 {n} 拍前插入一拍 · 通道「{lane}」（Ctrl+Z 可撤销）', { n: k, lane: lane.name || i18n('未命名') }));
 }
 function doRemoveLaneCycle(lane, k) {
+  const prevContent = contentUnits();
   const edges = removeLaneCycle(lane, k);
   if (edges < 0) { toast(i18n('这里没有可删除的内容')); return; }
+  reconcileColsMin(prevContent);
   update(true);
   toast(fmtT(edges
     ? '已删除第 {n} 拍 · 通道「{lane}」（连带清理 {e} 条连线，Ctrl+Z 可撤销）'
@@ -9805,6 +9827,7 @@ function handleAct(act, btn) {
         const after = content === 0 ? Math.max(8, newMin) : Math.max(content, newMin);
         if (after >= cur) {
           // 右侧空白已减无可减（内容占满）：删除最后一列——该列上有波形的通道各删那一拍，可撤销
+          const prevContent = content;
           let removed = 0;
           for (let k = 0; k < -n; k++) {
             let content = 0;
@@ -9818,6 +9841,8 @@ function handleAct(act, btn) {
             if (!deleted) break;
             removed++;
           }
+          /* clearCell 每格都自己刷过一次（那时列数下限还没收），收完要再刷一次才少得掉那一列 */
+          if (reconcileColsMin(prevContent)) { renderGrid(); renderEdges(); }
           toast(removed === 1 ? i18n('已删除末尾一拍（Ctrl+Z 可撤销）')
             : removed > 1 ? i18n('已删除末尾 ') + removed + i18n(' 拍（Ctrl+Z 可撤销）')
             : i18n('没有可删除的拍'));
