@@ -1917,9 +1917,9 @@ const I18N_EN = {
   'WaveDrom 语法教程': 'WaveDrom tutorial',
   '下载 WaveDrom SVG': 'Download WaveDrom SVG', '下载 WaveDrom PNG（2×）': 'Download WaveDrom PNG (2×)',
   '下载编辑区 SVG': 'Download editor SVG', '下载编辑区 PNG（2×）': 'Download editor PNG (2×)',
-  '带上只水平缩放': 'Include horizontal zoom',
-  '导出已带上「只水平缩放」的效果，可在 设置 → 视图 里关掉': 'Export includes the horizontal zoom — you can turn it off in Settings → View',
-  '导出没有带「只水平缩放」的效果，可在 设置 → 视图 里打开': 'Export leaves out the horizontal zoom — you can turn it on in Settings → View',
+  '带水平缩放效果': 'Horizontal zoom in exports',
+  '导出已带上水平缩放效果，可在 设置 → 导出 里关掉': 'Exports include the horizontal zoom — you can turn it off in Settings → Export',
+  '导出没有带水平缩放效果，可在 设置 → 导出 里打开': 'Exports leave out the horizontal zoom — you can turn it on in Settings → Export',
   '下载 JSON': 'Download JSON', '复制 JSON': 'Copy JSON', '复制 kroki 代码块': 'Copy kroki snippet', '复制分享链接': 'Copy share link',
   '跟随系统 / Auto': 'Follow system / Auto', '简体中文': '简体中文', 'English': 'English',
   /* 设置菜单 */
@@ -8120,9 +8120,12 @@ function buildSettingsMenu(menu) {
         setPaneVisibility(v, root.dataset[key] !== '0' ? '0' : '1');
         rebuild();
       });
-    /* 导出：编辑区的图片类导出是否带上屏幕上的「只水平缩放」（等比档是整屏 CSS zoom，不进导出） */
-    body.appendChild(h('div', { class: 'menu-sec' }, i18n('导出')));
-    row(body, i18n('带上只水平缩放'), ONS, () => exportXOn() ? 'on' : 'off', v => setExportX(v === 'on'));
+  });
+
+  /* 导出：编辑区的图片类导出是否带上屏幕上的「只水平缩放」
+     （等比档是整屏 CSS zoom，属于屏幕显示放大，不进导出，所以这里只管只水平档） */
+  cat('export', i18n('导出'), () => i18n(exportXOn() ? '开' : '关'), body => {
+    row(body, i18n('带水平缩放效果'), ONS, () => exportXOn() ? 'on' : 'off', v => setExportX(v === 'on'));
   });
 
   cat('node', i18n('节点'), () => i18n(POS_NAMES_SHORT[state_node.pos]) + ' · ' + labelOf(NMODES, state_node.mode, i18n('仅字母')), body => {
@@ -8860,8 +8863,8 @@ function buildEditorSvg() {
     const svg = buildEditorSvgCore();
     if (svg && gridZoomMode === 'x' && keep !== 1) {
       toast(on
-        ? i18n('导出已带上「只水平缩放」的效果，可在 设置 → 视图 里关掉')
-        : i18n('导出没有带「只水平缩放」的效果，可在 设置 → 视图 里打开'));
+        ? i18n('导出已带上水平缩放效果，可在 设置 → 导出 里关掉')
+        : i18n('导出没有带水平缩放效果，可在 设置 → 导出 里打开'));
     }
     return svg;
   } finally {
