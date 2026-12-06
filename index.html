@@ -3713,6 +3713,13 @@ function laneSVG(lane, colCount, color, cropX, noVeil) {
   const slots = lane.slots;
   let t = 0, prevClock = null, prevClockNoLead = false, gapOverlays = null, prevG = null;
   const nodePlan = planLaneNodes(lane);
+  /* 相连档的斜切量 s：官方定死 4px（1× 档一格 40px 的 10%），但必须是【整条通道同一个值】。
+     以前按每块自己的 (宽-4)/2 收：压缩后一拍宽的 x 框被收得很小，多拍宽的数据块却仍吃满 4px，
+     同一拍界上两个尖顶深度不同、对不齐（x 与非 x 相接处最扎眼，数据块的尖会横穿整个 x 格）；
+     格宽 < 16px 时 4px 还会让单拍框的上轨反向（上轨终点越过了起点）。
+     改成 min(4, 格宽/4)：格宽 ≥ 16px 仍是 4px（100%/放大/40% 档逐像素不变），压缩后同步收小，
+     且 4s ≤ 格宽，单拍框的上轨永不反折。 */
+  const joinCellS = Math.min(JOIN_S, gridCellW() / 4);
   /* 小件（箭头 / 间隙标记）也是绝对像素：格宽压到个位数时它们会压到邻格上。
      统一按「不出本格」收口——cw 装得下时系数为 1，与原来逐像素一致。 */
   const shrink = (w, base) => Math.min(1, w / base);
@@ -3769,8 +3776,8 @@ function laneSVG(lane, colCount, color, cropX, noVeil) {
        邻格是低电平        → 收成一条斜边，下轨接出去
        邻格是 z            → 收成尖，落在中线上
        通道到头            → 平口
-     s = 斜切的水平量，定死 4 CSS px（= 1× 档一格 40px 的 10%），不随 hscale 放大，
-     窄块再由 (宽-4)/2 收一刀。 */
+     s = 斜切的水平量，见上面 joinCellS：整条通道统一，格宽 ≥ 16px 时就是官方的 4 CSS px
+     （= 1× 档一格 40px 的 10%），不随 hscale 放大；压缩后随格宽一起收。 */
   const joinEnd = (nb, x, side, s) => {
     const inw = v => (side === 'L' ? x + v : x - v);            // 往块内收 v
     if (nb === null) return { t: x, b: x };
@@ -3782,11 +3789,7 @@ function laneSVG(lane, colCount, color, cropX, noVeil) {
     return { t: inw(1.4 * s) + s, b: inw(1.4 * s) + s, ax: x + s, ay: MID };
   };
   const joinShape = (xa, xb, gL, gR) => {
-    /* 斜切量：定死 4px 上限，窄块按 (宽-4)/2 收；下限也从 1.5px 改成「不超过 1/4 格」——
-       只水平压缩把格宽压到 6px 以下时，1.5px 的下限会突破 (宽-4)/2，尖顶往邻格多探出去。
-       格宽 ≥ 6px 时 min(1.5, w/4) 仍是 1.5，与原几何一致。 */
-    const bw = xb - xa;
-    const s = Math.max(Math.min(1.5, bw / 4), Math.min(JOIN_S, (bw - 4) / 2));
+    const s = joinCellS;
     const LE = joinEnd(gL, xa, 'L', s), RE = joinEnd(gR, xb, 'R', s);
     let d = `M${LE.t} 13L${RE.t} 13`;
     if (RE.ax !== undefined) d += `L${RE.ax} ${RE.ay}`;
