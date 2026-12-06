@@ -137,12 +137,24 @@ html[data-theme="light"][data-wavebg="sage"]  { --wave-bg: #EFF5EA; }
 /* 斑马纹开关（设置 → 外观「斑马纹」）：关闭时波形奇数行恢复纯平底色（分组行的淡绿是功能色，不随此开关） */
 html[data-zebra="0"] .lane-row:nth-child(odd) .lane-track { background: transparent; }
 /* 分隔线开关（设置 → 外观「分隔线」）：关掉「信号与信号之间」「拍号与拍号之间」那些细线。
-   只压这几条：表头横线（--wave-line-2）与名称列的竖边界线仍留——那是图的分区线，不是分隔线；
+   只压这几条：表头横线（--wave-line-2）与名称列的竖边界线归「分区线」开关管，这里不动它们；
    1px 边框只把颜色置透明、不删声明，行高/列宽与命中区一模一样，开关来回不会跳版。 */
 html[data-lines="0"] .lane-head,
 html[data-lines="0"] .lane-track { border-bottom-color: transparent; }
 html[data-lines="0"] .time-cell { border-left-color: transparent; }
 html[data-lines="0"] .foot-nums .strip-cells { border-top-color: transparent; }
+/* 分区线开关（设置 → 外观「分区线」）：关掉把「表头」「名称列」从波形区里切出来的两条结构线——
+   表头下方那条较重的横线（--wave-line-2）与名称列右缘的竖边界（.lane-head / .time-corner / 底部角格）。
+   与「分隔线」互补、互不影响：分隔线是行与行、拍与拍之间的细线，分区线是功能区之间的边界。
+   同样只把颜色置透明、不删 1px 声明，行高列宽与命中区不动。 */
+html[data-part="0"] .time-cells,
+html[data-part="0"] .time-corner { border-bottom-color: transparent; }
+html[data-part="0"] .lane-head,
+html[data-part="0"] .time-corner,
+html[data-part="0"] .foot-nums .strip-corner { border-right-color: transparent; }
+/* 第 0 个刻度格的左边框正好压在名称列右缘上，与上面那条是同一根线——分区线关掉时它也得让开，
+   否则「名称列还留着一条竖线」，而导出侧本来就不画 i=0 的刻度分隔线，两边会不一致。 */
+html[data-part="0"] .time-cells .time-cell:first-child { border-left-color: transparent; }
 /* 同色 + 斑马纹：奇数行名称列与波形行同条纹。
    条纹必须用「不透明底色 + 半透明渐变叠层」——名称列是 sticky，滚动时波形从它底下
    穿过，直接把半透明 --row-alt 当背景会透出波形（与信号名叠加）。
@@ -1934,7 +1946,7 @@ const I18N_EN = {
   '波形轨迹': 'Trace', '纤细': 'Slim', '荧光辉光': 'Glow',
   '波形背景': 'Wave bg', '默认': 'Default', '纯白': 'White', '米纸': 'Paper', '雾蓝': 'Mist', '苔绿': 'Sage',
   '信号名底色': 'Name bg', '独立底色': 'Separate', '与波形同色': 'Waveform',
-  '斑马纹': 'Zebra', '分隔线': 'Separator lines', '显示': 'On', '隐藏': 'Off',
+  '斑马纹': 'Zebra', '分隔线': 'Separator lines', '分区线': 'Section lines', '显示': 'On', '隐藏': 'Off',
   '开': 'On', '关': 'Off', '自动去毛刺': 'Auto de-glitch', '去毛刺开': 'De-glitch on', '去毛刺关': 'De-glitch off',
   '一键去毛刺': 'One-click de-glitch', '扫描全图，把同电平段里的冗余电平字符合并成延续符': 'Scan the whole diagram and merge redundant level characters of a same-level run into holds',
   '会实时自动使用延续符尽可能合并相同电平信号！': 'Same-level signals are merged with hold characters automatically in real time!',
@@ -2358,6 +2370,8 @@ if (tryGet('wdgui-head-same') !== '0') document.documentElement.dataset.headSame
 document.documentElement.dataset.zebra = tryGet('wdgui-zebra') === '0' ? '0' : '1';
 /* 分隔线（信号之间、拍号之间的细线）：默认显示，存 '0' 才是隐藏 */
 document.documentElement.dataset.lines = tryGet('wdgui-lines') === '0' ? '0' : '1';
+/* 分区线（表头下方那条重横线 + 名称列右缘竖线）：默认显示，存 '0' 才是隐藏 */
+document.documentElement.dataset.part = tryGet('wdgui-part') === '0' ? '0' : '1';
 /* ---------- 视图模式：auto=按视口判断桌面/手机；simple=强制手机（简约）布局；desktop=强制桌面布局 ---------- */
 const VIEWMODE_MQ = window.matchMedia('(max-width: 800px)');
 /* 矮视口（高度不足）在 auto 模式下也按简约布局排布：桌面窗口压矮时，紧凑布局
@@ -8045,6 +8059,7 @@ function buildSettingsMenu(menu) {
   const HEAD_BGS = [['own', i18n('独立底色')], ['same', i18n('与波形同色')]];
   const ZEBRAS = [['on', i18n('显示')], ['off', i18n('隐藏')]];
   const LINES = [['on', i18n('显示')], ['off', i18n('隐藏')]];   // 分隔线：信号之间 / 拍号之间的细线
+  const PARTS = [['on', i18n('显示')], ['off', i18n('隐藏')]];   // 分区线：表头横线 / 名称列右缘
   const ONS = [['on', i18n('开')], ['off', i18n('关')]];
   const AUTOSCALE_CAPS = [2, 3, 4, 5, 6, 7, 8].map(n => [String(n), n + '×']); // 自动缩放的倍数上限档位
   const VIEWS = [['side', i18n('预览在右侧')], ['below', i18n('预览在下方')]];
@@ -8085,6 +8100,11 @@ function buildSettingsMenu(menu) {
     row(body, i18n('分隔线'), LINES, () => root.dataset.lines !== '0' ? 'on' : 'off', v => {
       root.dataset.lines = v === 'on' ? '1' : '0';
       storeSet('wdgui-lines', v === 'on' ? '1' : '0');
+    });
+    /* 分区线：表头下方那条较重的横线 + 名称列右缘的竖边界（把表头/名称列与波形区切开的那些） */
+    row(body, i18n('分区线'), PARTS, () => root.dataset.part !== '0' ? 'on' : 'off', v => {
+      root.dataset.part = v === 'on' ? '1' : '0';
+      storeSet('wdgui-part', v === 'on' ? '1' : '0');
     });
     /* 总线数据块怎么衔接：偏好档，管所有没在图表设置里钉死的文档 */
     row(body, i18n('总线数据块'), BUS_JOIN_CAPS().map(([v, cap]) => [v, cap, cap, () => busJoinSample(v, 124)]),
@@ -8895,6 +8915,8 @@ function buildEditorSvgCore() {
   if (!state.tree.length) { toast(i18n('编辑区还没有内容'), true); return null; }
   /* 分隔线关掉时导出也不画那几条——屏幕与导出必须是同一张图 */
   const linesOff = document.documentElement.dataset.lines === '0';
+  /* 分区线同理：表头横线与名称列右缘那条竖边界 */
+  const partsOff = document.documentElement.dataset.part === '0';
   const NS = 'http://www.w3.org/2000/svg';
   const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); if (parent) parent.appendChild(e); return e; };
   const txt = (parent, x, y, str, attrs) => { const t = el('text', { x, y, ...attrs }, parent); t.textContent = str; return t; };
@@ -9028,7 +9050,7 @@ function buildEditorSvgCore() {
     if (r.classList.contains('time-row')) {
       el('rect', { x: 0, y, width: W, height: h, fill: waveBg() }, svg);
       /* 表头横线：画布段走 .time-cells 那条 --wave-line-2，名称列角格段在 nameRows 里按面板线色盖回 */
-      el('line', { x1: 0, y1: y + h, x2: W, y2: y + h, stroke: cssVar('--wave-line-2') }, svg);
+      if (!partsOff) el('line', { x1: 0, y1: y + h, x2: W, y2: y + h, stroke: cssVar('--wave-line-2') }, svg);
       r.querySelectorAll('.time-cell').forEach((c, i) => {
         const cx = nameW + i * gw;
         /* 拍号被抽稀掉的列，屏幕上连刻度间隔线一起隐了（.sep-off）——导出照屏幕来，跟着不画 */
@@ -9075,12 +9097,12 @@ function buildEditorSvgCore() {
        只认 .lane-head / .time-corner 这两类有下边线的格子（底部拍号行的角格没有）。 */
     const edge = r.querySelector(':scope > .lane-head, :scope > .time-corner');
     const heavy = r.classList.contains('time-row');   // 表头横线比行分隔线重一档，分隔线关掉时只留它
-    if (edge && (heavy || !linesOff)) {
+    if (edge && ((heavy && !partsOff) || (!heavy && !linesOff))) {
       el('line', { x1: 0, y1: ny + r.offsetHeight, x2: nameW, y2: ny + r.offsetHeight,
         stroke: headTok(heavy ? '--wave-line-2' : '--wave-line', heavy ? '--line' : '--line-soft') }, svg);
     }
   });
-  el('line', { x1: nameW, y1: nameTop, x2: nameW, y2: nameBot, stroke: headTok('--wave-line-2', '--line') }, svg);
+  if (!partsOff) el('line', { x1: nameW, y1: nameTop, x2: nameW, y2: nameBot, stroke: headTok('--wave-line-2', '--line') }, svg);
   rows.forEach(r => {
     if (!r.classList.contains('lane-row')) return;
     const y = rowY.get(r), h = r.offsetHeight, cy = y + h / 2;
