@@ -1917,6 +1917,9 @@ const I18N_EN = {
   'WaveDrom 语法教程': 'WaveDrom tutorial',
   '下载 WaveDrom SVG': 'Download WaveDrom SVG', '下载 WaveDrom PNG（2×）': 'Download WaveDrom PNG (2×)',
   '下载编辑区 SVG': 'Download editor SVG', '下载编辑区 PNG（2×）': 'Download editor PNG (2×)',
+  '带上只水平缩放': 'Include horizontal zoom',
+  '导出已带上「只水平缩放」的效果，可在 设置 → 视图 里关掉': 'Export includes the horizontal zoom — you can turn it off in Settings → View',
+  '导出没有带「只水平缩放」的效果，可在 设置 → 视图 里打开': 'Export leaves out the horizontal zoom — you can turn it on in Settings → View',
   '下载 JSON': 'Download JSON', '复制 JSON': 'Copy JSON', '复制 kroki 代码块': 'Copy kroki snippet', '复制分享链接': 'Copy share link',
   '跟随系统 / Auto': 'Follow system / Auto', '简体中文': '简体中文', 'English': 'English',
   /* 设置菜单 */
@@ -8117,6 +8120,9 @@ function buildSettingsMenu(menu) {
         setPaneVisibility(v, root.dataset[key] !== '0' ? '0' : '1');
         rebuild();
       });
+    /* 导出：编辑区的图片类导出是否带上屏幕上的「只水平缩放」（等比档是整屏 CSS zoom，不进导出） */
+    body.appendChild(h('div', { class: 'menu-sec' }, i18n('导出')));
+    row(body, i18n('带上只水平缩放'), ONS, () => exportXOn() ? 'on' : 'off', v => setExportX(v === 'on'));
   });
 
   cat('node', i18n('节点'), () => i18n(POS_NAMES_SHORT[state_node.pos]) + ' · ' + labelOf(NMODES, state_node.mode, i18n('仅字母')), body => {
@@ -8831,11 +8837,40 @@ function getExportSvg() {
   return { str: new XMLSerializer().serializeToString(clone), w, h: hgt };
 }
 /* ---------- 编辑区导出：矢量重建网格（不含工具栏与空白行列） ---------- */
-/* 导出按文档几何恒定重建：屏幕上的显示缩放（等比 / 只水平）都不进入导出 */
+/* 编辑区图片类导出的「只水平缩放」开关（设置 → 视图，默认开）。
+   等比档是整块 CSS zoom，属于屏幕自己的显示放大，从来不进导出；只有只水平档才有「带不带」的问题。
+   开关落在 localStorage，导出时读一次——六项下载、drawio/excalidraw、桌面版另存 SVG/PNG 共用这一条。 */
+const EXPORT_X_KEY = 'wdgui-export-x';
+const exportXOn = () => tryGet(EXPORT_X_KEY) !== '0';
+function setExportX(on) {
+  storeSet(EXPORT_X_KEY, on ? '1' : '0');
+  const m = document.querySelector('#m-settings .menu');
+  if (m && m.classList.contains('open')) buildSettingsMenu(m);   // 设置菜单开着时同步该行回显
+}
+/* 导出时按开关决定带不带屏幕上的只水平倍率；带与不带都在导出时提示一次设置的位置。
+   注意「不带」时只把 gridXf 打回 1 是不够的：泳道里的迷你 SVG 是克隆屏幕上那批（按屏幕倍率画好的），
+   刻度的列宽却按 gridXf 现算，两边会错位。所以真要 1× 出图时，先把网格整套按 1× 重画一遍再建，
+   建完再画回屏幕的档位——中间不落帧（同步执行），滚动位置另存另还原。 */
 function buildEditorSvg() {
-  const keep = gridXf;
-  gridXf = 1;
-  try { return buildEditorSvgCore(); } finally { gridXf = keep; }
+  const keep = gridXf, on = exportXOn();
+  const flat = !on && keep !== 1;
+  const sc = $('#gridScroll'), sl = sc ? sc.scrollLeft : 0, stp = sc ? sc.scrollTop : 0;
+  if (flat) { gridXf = 1; renderGrid(); renderEdges(); }
+  try {
+    const svg = buildEditorSvgCore();
+    if (svg && gridZoomMode === 'x' && keep !== 1) {
+      toast(on
+        ? i18n('导出已带上「只水平缩放」的效果，可在 设置 → 视图 里关掉')
+        : i18n('导出没有带「只水平缩放」的效果，可在 设置 → 视图 里打开'));
+    }
+    return svg;
+  } finally {
+    gridXf = keep;
+    if (flat) {
+      renderGrid(); renderEdges();
+      if (sc) { sc.scrollLeft = sl; sc.scrollTop = stp; }
+    }
+  }
 }
 function buildEditorSvgCore() {
   const inner = $('#gridInner');
@@ -8876,7 +8911,22 @@ function buildEditorSvgCore() {
   const H = accY;
   const headEl = rows.find(r => r.querySelector(':scope > .lane-head'));
   const nameW = headEl ? headEl.querySelector(':scope > .lane-head').offsetWidth : 196;
-  const W = nameW + colsW;
+  /* 标题 / 底部文字是整幅的一条，居中的是「画布区（nameW + colsW/2）」而不是整幅中心。
+     只水平压得很窄时它会往两侧溢出：屏幕上 overflow 可见，看得全；导出按内容裁边就会把右半截切掉。
+     这里量一下文字实际占到的右边界，把画布至少撑到那里。1× 档本来装得下，W 一字不变。 */
+  let needW = 0;
+  const innerLeft = inner.getBoundingClientRect().left;
+  rows.forEach(r => {
+    if (!r.classList.contains('strip')) return;
+    const st = r.querySelector('.strip-text');
+    if (!st || !st.textContent) return;
+    try {
+      const rg = document.createRange(); rg.selectNodeContents(st);
+      const rr = rg.getBoundingClientRect();
+      if (rr.width > 0) needW = Math.max(needW, rr.right - innerLeft + 2);
+    } catch (e) { /* 量不到就按原宽出图 */ }
+  });
+  const W = Math.max(nameW + colsW, Math.ceil(needW));
 
   /* 字号与名称列位置全部取自屏幕真实元素——界面字号/布局调整后导出自动跟随，不再手调常数。
      横向用 offsetLeft（lane-head 是 sticky left，rect 会随横向滚动位移，offsetLeft 不受影响） */
@@ -8961,14 +9011,15 @@ function buildEditorSvgCore() {
       el('line', { x1: 0, y1: y + h, x2: W, y2: y + h, stroke: cssVar('--wave-line-2') }, svg);
       r.querySelectorAll('.time-cell').forEach((c, i) => {
         const cx = nameW + i * gw;
-        if (i > 0) el('line', { x1: cx, y1: y + 4, x2: cx, y2: y + h - 4, stroke: cssVar('--wave-line') }, svg);
+        /* 拍号被抽稀掉的列，屏幕上连刻度间隔线一起隐了（.sep-off）——导出照屏幕来，跟着不画 */
+        if (i > 0 && !c.classList.contains('sep-off')) el('line', { x1: cx, y1: y + 4, x2: cx, y2: y + h - 4, stroke: cssVar('--wave-line') }, svg);
         if (c.textContent) txt(svg, cx + gw / 2, y + h / 2 + fsTime * 0.35, c.textContent, { 'text-anchor': 'middle', 'font-size': fsTime, 'font-weight': c.classList.contains('tick') ? 600 : 500, fill: c.classList.contains('tick') ? cssVar('--wave-acc') : cssVar('--wave-ink-3'), 'font-family': mono });
       });
       return;
     }
     const tr = r.querySelector(':scope > .lane-track');
     const bgc = getComputedStyle(tr).backgroundColor;
-    if (bgc && bgc !== 'rgba(0, 0, 0, 0)') el('rect', { x: nameW, y, width: colsW, height: h, fill: bgc }, svg);
+    if (bgc && bgc !== 'rgba(0, 0, 0, 0)') el('rect', { x: nameW, y, width: W - nameW, height: h, fill: bgc }, svg);
     el('line', { x1: 0, y1: y + h, x2: W, y2: y + h, stroke: cssVar('--wave-line') }, svg);   /* 名称列段随后被 headBg 矩形与面板线色盖回 */
     const mini = r.querySelector('svg.mini');
     if (mini) {
