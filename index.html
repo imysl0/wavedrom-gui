@@ -3713,16 +3713,24 @@ function laneSVG(lane, colCount, color, cropX, noVeil) {
   const slots = lane.slots;
   let t = 0, prevClock = null, prevClockNoLead = false, gapOverlays = null, prevG = null;
   const nodePlan = planLaneNodes(lane);
-  const arrowTri = (x, y, dir) => {
+  /* 小件（箭头 / 间隙标记）也是绝对像素：格宽压到个位数时它们会压到邻格上。
+     统一按「不出本格」收口——cw 装得下时系数为 1，与原来逐像素一致。 */
+  const shrink = (w, base) => Math.min(1, w / base);
+  const r3 = n => Math.round(n * 1000) / 1000;   // 收口后的坐标别留 2.8800000000000003
+  const arrowTri = (x, y, dir, w) => {
     if (!dir) return;
+    const k = shrink(w || CELLW, 6.4);   // 箭头半宽 3.2 = 半格，cw < 6.4 才收
+    const hw = r3(3.2 * k), hh = r3(6 * k);
     const tri = document.createElementNS(NS, 'path');
-    tri.setAttribute('d', dir === 'up' ? `M${x} ${y - 4}l-3.2 6h6.4z` : `M${x} ${y + 4}l-3.2 -6h6.4z`);
+    tri.setAttribute('d', dir === 'up' ? `M${x} ${r3(y - 4 * k)}l${-hw} ${hh}h${r3(6.4 * k)}z` : `M${x} ${r3(y + 4 * k)}l${-hw} ${-hh}h${r3(6.4 * k)}z`);
     tri.setAttribute('fill', color);
     svg.appendChild(tri);
   };
-  const gapMark = (xr, yr) => {
+  const gapMark = (xr, yr, w) => {
     const gEl = document.createElementNS(NS, 'g');
-    gEl.setAttribute('transform', `translate(${xr}, ${yr}) scale(1.1)`);
+    /* 标记本体 17px 宽（scale 1.1 后 18.7）：格宽不够就等比缩小，别横跨两三格 */
+    const sk = r3(1.1 * shrink(w || CELLW, 19));
+    gEl.setAttribute('transform', `translate(${xr}, ${yr}) scale(${sk})`);
     const mk = (d, fill, stroke) => {
       const p = document.createElementNS(NS, 'path');
       p.setAttribute('d', d);
@@ -3748,7 +3756,7 @@ function laneSVG(lane, colCount, color, cropX, noVeil) {
     const firstHalf = pos ? HI : LO, secondHalf = pos ? LO : HI;
     if (!noLead) {
       V(x0, LO, HI);
-      if (arrowed) arrowTri(x0, MID, pos ? 'up' : 'down');
+      if (arrowed) arrowTri(x0, MID, pos ? 'up' : 'down', w);
     }
     M(x0, firstHalf); d += `H${x0 + w / 2}V${secondHalf}`; Hline(x1);
     lvl = pos ? 'lo' : 'hi';
@@ -3809,6 +3817,13 @@ function laneSVG(lane, colCount, color, cropX, noVeil) {
       t++; continue;
     }
     const x0 = pp.x, cw = pp.w, x1 = x0 + cw;
+    /* 过渡几何的收口系数：官方斜坡钉在基准格 CELLW 上（3 → 9px 绝对像素，不随列宽走）。
+       只水平压缩把本格压得比斜坡还窄时，L 会越过拍界、随后的 H 再折返回来——
+       拐角上就多出一条朝左的「肩线」，那几像素还被走两遍、描边更粗（15% 档的 req/ack）。
+       u/d/z 的曲线更宽（直到 0.5 格 = 20px），同样收口。cw 装得下时系数为 1，
+       输出与原几何逐像素一致；hscale / period 放大的一侧完全不受影响。 */
+    const edgeK = shrink(cw, CELLW * .225);
+    const curveK = shrink(cw, CELLW * .5);
     lastEnd = x1;
     if (!s || s.glyph === '.') {
       // 官方把重复拍整砖复制，所以 xclude 抑制掉的起点垂直沿在延续拍里同样不画
@@ -3836,8 +3851,11 @@ function laneSVG(lane, colCount, color, cropX, noVeil) {
       const xShape = () => {
         if (state.busJoin !== 'joined') {
           const r = document.createElementNS(NS, 'rect');
-          r.setAttribute('x', x0 + 2); r.setAttribute('y', 13);
-          r.setAttribute('width', Math.max(4, w - 4)); r.setAttribute('height', 22);
+          /* 左右各让 2px（官方留白）—— 但格宽压到 10px 以下时 2px+2px 会把框挤没，
+             还带着 Math.max(4,…) 往右溢出邻格：让白按格宽收（≤格宽 20%），w ≥ 10px 时仍是 2px */
+          const pad = Math.min(2, w * .2);
+          r.setAttribute('x', x0 + pad); r.setAttribute('y', 13);
+          r.setAttribute('width', Math.max(1, w - pad * 2)); r.setAttribute('height', 22);
           r.setAttribute('rx', 2.5);
           return r;
         }
@@ -3860,16 +3878,18 @@ function laneSVG(lane, colCount, color, cropX, noVeil) {
       svg.appendChild(cp);
       const hg = document.createElementNS(NS, 'g');
       hg.setAttribute('clip-path', `url(#${clipId})`);
-      /* 斜纹并成一条 path：逐 7px 一个 <path> 的话，一段几百拍的 x 框一次渲染就要建上千个节点 */
+      /* 斜纹并成一条 path：逐 7px 一个 <path> 的话，一段几百拍的 x 框一次渲染就要建上千个节点。
+         间距随格宽收（格宽 ≥14px 仍是 7px），否则 6px 宽的小框里一条斜纹都落不进去、纹理丢了 */
       let hatchD = '';
-      for (let xx = x0 - 22; xx < x0 + w; xx += 7) hatchD += `M${xx + 22} 13L${xx} 35`;
+      const hs = Math.min(7, Math.max(3, w / 2));
+      for (let xx = x0 - 22; xx < x0 + w; xx += hs) hatchD += `M${r3(xx + 22)} 13L${r3(xx)} 35`;
       const hatch = document.createElementNS(NS, 'path');
       hatch.setAttribute('d', hatchD);
       hatch.setAttribute('stroke', hexA(xboxCol, .35));
       hatch.setAttribute('stroke-width', 1);
       hg.appendChild(hatch);
       svg.appendChild(hg);
-      gapPts.forEach(gt => { const gp = positions[gt]; if (gp) gapMark(gp.x + gp.w / 2, MID - 11); });
+      gapPts.forEach(gt => { const gp = positions[gt]; if (gp) gapMark(gp.x + gp.w / 2, MID - 11, gp.w); });
       lvl = null; t = e; continue;
     }
     if (isData(g)) {
@@ -3898,8 +3918,10 @@ function laneSVG(lane, colCount, color, cropX, noVeil) {
         box.setAttribute('d', sh.d);
         box.setAttribute('stroke-linejoin', 'round');
       } else {
-        box.setAttribute('x', x0 + 1.5); box.setAttribute('y', 13);
-        box.setAttribute('width', Math.max(4, w - 3)); box.setAttribute('height', 22);
+        /* 左右各让 1.5px：同样随格宽收（≤格宽 15%），w ≥ 10px 时仍是 1.5px，不再 Math.max(4,…) 外溢 */
+        const pad = Math.min(1.5, w * .15);
+        box.setAttribute('x', x0 + pad); box.setAttribute('y', 13);
+        box.setAttribute('width', Math.max(1, w - pad * 2)); box.setAttribute('height', 22);
         box.setAttribute('rx', 2.5);
       }
       box.setAttribute('fill', boxFill);
@@ -3924,7 +3946,7 @@ function laneSVG(lane, colCount, color, cropX, noVeil) {
         }
         svg.appendChild(tx);
       }
-      gapPts.forEach(gt => { const gp = positions[gt]; if (gp) gapMark(gp.x + gp.w / 2, MID - 11); });
+      gapPts.forEach(gt => { const gp = positions[gt]; if (gp) gapMark(gp.x + gp.w / 2, MID - 11, gp.w); });
       lvl = null; t = e; continue;
     }
     switch (g) {
@@ -3933,14 +3955,14 @@ function laneSVG(lane, colCount, color, cropX, noVeil) {
         if (lvl === null || lvl === target) { M(x0, target); }
         else {
           // 官方 0m1/1m0 几何：过渡固定占第一个基准子格（36px）的 15%~45%，不随 hscale/period 缩放
-          M(x0, yOf(lvl)); d += `H${x0 + CELLW * .075}L${x0 + CELLW * .225} ${target}`;
+          M(x0, yOf(lvl)); d += `H${x0 + CELLW * .075 * edgeK}L${x0 + CELLW * .225 * edgeK} ${target}`;
         }
         Hline(x1); lvl = 'hi'; break;
       }
       case '0': {
         const target = LO;
         if (lvl === null || lvl === target) { M(x0, target); }
-        else { M(x0, yOf(lvl)); d += `H${x0 + CELLW * .075}L${x0 + CELLW * .225} ${target}`; }
+        else { M(x0, yOf(lvl)); d += `H${x0 + CELLW * .075 * edgeK}L${x0 + CELLW * .225 * edgeK} ${target}`; }
         Hline(x1); lvl = 'lo'; break;
       }
       /* h/H、l/L 用的是官方时钟砖 pclk/Pclk、nclk/Nclk：拍起点一条贯穿低高的垂直沿 +
@@ -3950,14 +3972,14 @@ function laneSVG(lane, colCount, color, cropX, noVeil) {
       case 'h': case 'H': {
         if (pg !== null && !(g === 'h' && (pg === 'n' || pg === 'N'))) {
           V(x0, LO, HI);
-          if (g === 'H') arrowTri(x0, MID, 'up');
+          if (g === 'H') arrowTri(x0, MID, 'up', cw);
         }
         M(x0, HI); Hline(x1); lvl = 'hi'; break;
       }
       case 'l': case 'L': {
         if (pg !== null && !(g === 'l' && (pg === 'p' || pg === 'P'))) {
           V(x0, HI, LO);
-          if (g === 'L') arrowTri(x0, MID, 'down');
+          if (g === 'L') arrowTri(x0, MID, 'down', cw);
         }
         M(x0, LO); Hline(x1); lvl = 'lo'; break;
       }
@@ -3974,16 +3996,16 @@ function laneSVG(lane, colCount, color, cropX, noVeil) {
       case 'u': {
         // 官方造型：平-平滑爬升-圆滑到顶的 S 曲线
         if (lvl === 'hi') { M(x0, HI); Hline(x1); }
-        else { M(x0, LO); d += `H${x0 + CELLW * .075}C${x0 + CELLW * .175} ${LO},${x0 + CELLW * .25} ${HI},${x0 + CELLW * .5} ${HI}`; Hline(x1); }
+        else { M(x0, LO); d += `H${x0 + CELLW * .075 * curveK}C${x0 + CELLW * .175 * curveK} ${LO},${x0 + CELLW * .25 * curveK} ${HI},${x0 + CELLW * .5 * curveK} ${HI}`; Hline(x1); }
         lvl = 'hi'; break;
       }
       case 'd': {
         if (lvl === 'lo') { M(x0, LO); Hline(x1); }
-        else { M(x0, HI); d += `H${x0 + CELLW * .075}C${x0 + CELLW * .175} ${HI},${x0 + CELLW * .25} ${LO},${x0 + CELLW * .5} ${LO}`; Hline(x1); }
+        else { M(x0, HI); d += `H${x0 + CELLW * .075 * curveK}C${x0 + CELLW * .175 * curveK} ${HI},${x0 + CELLW * .25 * curveK} ${LO},${x0 + CELLW * .5 * curveK} ${LO}`; Hline(x1); }
         lvl = 'lo'; break;
       }
       case 'z': case 'Z':
-        if (lvl !== null && lvl !== 'mid') M(x0, yOf(lvl)), d += `H${x0 + CELLW * .075}C${x0 + CELLW * .15} ${yOf(lvl)},${x0 + CELLW * .2} ${MID},${x0 + CELLW * .5} ${MID}`;
+        if (lvl !== null && lvl !== 'mid') M(x0, yOf(lvl)), d += `H${x0 + CELLW * .075 * curveK}C${x0 + CELLW * .15 * curveK} ${yOf(lvl)},${x0 + CELLW * .2 * curveK} ${MID},${x0 + CELLW * .5 * curveK} ${MID}`;
         else M(x0, MID);
         Hline(x1); lvl = 'mid'; break;
       case '|': {
@@ -3993,7 +4015,7 @@ function laneSVG(lane, colCount, color, cropX, noVeil) {
            按整拍画会让时钟越过右边界压住后续半拍格 */
         if (prevClock) drawClock(x0, prevClock, cw, prevClock === 'P' || prevClock === 'N', prevClockNoLead);
         else if (lvl === 'hi' || lvl === 'lo' || lvl === 'mid') { M(x0, yOf(lvl)); Hline(x1); }
-        gapMark(x0 + cw / 2, MID - 11);
+        gapMark(x0 + cw / 2, MID - 11, cw);
         break;
       }
     }
